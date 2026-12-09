@@ -195,7 +195,7 @@
         const use=(label,id,desc)=>{next.textContent=label;next.onclick=()=>focusControl(id);guide.textContent=desc;};
         secondary.hidden=true;
         if(!preview){
-            use('Back to mapping options','conversion-recommended','No current mapping. Convert a section first.');
+            use('Back to mapping options','conversion-recommended','No current mapping. Go back to Step 2 and select Convert this section to CAPS.');
             return;
         }
         const result=CapsExportProgress.get();
