@@ -311,9 +311,13 @@
         </div>
       </details>
     </fieldset>
-    <p><label>Versioned DB snapshot (optional) <input type="file" id="caps-map-db" accept=".json"></label></p>
+    <p><label>Component catalogue (JSON) <input type="file" id="caps-map-db" accept=".json" aria-describedby="caps-catalog-help"></label></p>
+    <p id="caps-catalog-help">For production export, choose an approved component catalogue (caps-db/v2 JSON) for this piping class and revision. The export preset and reference workbook are not catalogues.</p>
+    <p id="caps-catalog-import-status" role="status"></p>
+    <button type="button" id="caps-map-remove-db" hidden>Remove catalogue</button>
     <p id="caps-catalog-basis" role="status"></p>
     <div id="caps-map-bindings"></div>
+    <button type="button" id="caps-map-recheck" hidden>Recheck mapped rows</button>
     <button type="submit" id="caps-map-convert">Convert this section to CAPS</button>
   </form>
   <p role="status" id="caps-map-status">Load a structured Word run to begin.</p>
@@ -381,6 +385,7 @@
 <script src="js/caps_typed_export.js"></script>
 <script src="js/caps_export_profile_ui.js"></script>
 <script src="js/caps_typed_export_ui.js"></script>
+<script src="js/caps_find.js"></script>
 <script src="js/docx_caps_workspace.js"></script>
 </body>
 </html>

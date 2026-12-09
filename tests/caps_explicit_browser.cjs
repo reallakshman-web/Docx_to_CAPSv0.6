@@ -107,7 +107,7 @@ const check=(label,pass)=>{assert.ok(pass,label);checks.push(label);};
    await p.locator('#caps-map-db').setInputFiles({name:'db.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({
     schema:'caps-db/v1',authority:'Browser test catalog',version:'v1',rows
    }))});
-   await p.waitForFunction(()=>document.querySelector('[data-caps-column="Ca (mm)"]'));
+   await p.waitForFunction(()=>document.getElementById('caps-catalog-import-status').textContent.startsWith('Loaded Browser test catalog'));
    await p.locator('[data-caps-column="Ca (mm)"]').selectOption('allowance');
    await p.locator('[data-caps-column="Mat Description"]').selectOption('material');
   }
@@ -135,7 +135,7 @@ const check=(label,pass)=>{assert.ok(pass,label);checks.push(label);};
   await p.locator('#caps-map-db').setInputFiles({name:'fixture-db.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({
     schema:'caps-db/v1',authority:'Test fixture catalog',version:'v1',rows:[{mesc:'0123456031',dn:25,values:entries,units:{'Ca (mm)':'mm'}}]
   }))});
-  await p.waitForFunction(()=>document.querySelector('[data-caps-column="Ca (mm)"]'));
+  await p.waitForFunction(()=>document.getElementById('caps-catalog-import-status').textContent.startsWith('Loaded Test fixture catalog'));
   for(const name of opts) await p.locator('[data-caps-column]').filter({}).evaluateAll((nodes,name)=>{
    const s=nodes.find(n=>n.dataset.capsColumn===name);s.value=name;s.dispatchEvent(new Event('input',{bubbles:true}));
   },name);
@@ -305,7 +305,7 @@ const check=(label,pass)=>{assert.ok(pass,label);checks.push(label);};
   check('changing mapping disables previous typed output and Word transfer review',await p.locator('#caps-typed-xlsx').isDisabled()&&await transferButton.isDisabled());
 
   if(process.env.WORD_PRESERVATION_NATIVE){
-   await p.locator('#caps-map-db').setInputFiles([]);
+   if(await p.locator('#caps-map-remove-db').isVisible())await p.locator('#caps-map-remove-db').click();
    await p.locator('#xy-tab-diffhtml').click();
    await p.locator('#fileInput').setInputFiles(process.env.WORD_PRESERVATION_NATIVE);
    await p.locator('#word-preserve-run').click();
@@ -350,7 +350,7 @@ const check=(label,pass)=>{assert.ok(pass,label);checks.push(label);};
   }
 
   // Actual entry point: Word conversion -> CAPS form -> downloadable evidence.
-  await p.locator('#caps-map-db').setInputFiles([]);
+  if(await p.locator('#caps-map-remove-db').isVisible())await p.locator('#caps-map-remove-db').click();
   const contextual=await p.evaluate(async()=>{
    const zip=new JSZip(), cell=t=>'<w:tc><w:p><w:r><w:t>'+t+'</w:t></w:r></w:p></w:tc>';
    const row=x=>'<w:tr>'+x.map(cell).join('')+'</w:tr>', table=(rows)=>'<w:tbl>'+rows.map(row).join('')+'</w:tbl>';
@@ -420,7 +420,11 @@ const check=(label,pass)=>{assert.ok(pass,label);checks.push(label);};
    await p.locator('#caps-map-db').setInputFiles({name:'catalog.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({
     schema:'caps-db/v2',classId:'TEST',revision,authority:'Fixture catalog',version:'1',rows
    }))});
-   await p.waitForFunction(()=>document.querySelector('[data-caps-column="Mat. code"]'));
+   if(revision!=='M'){
+    await p.waitForFunction(()=>document.getElementById('caps-catalog-import-status').textContent.includes('Load one for TEST Rev M'));
+    return;
+   }
+   await p.waitForFunction(()=>document.getElementById('caps-catalog-import-status').textContent.startsWith('Loaded Fixture catalog'));
    await p.locator('[data-caps-column="Mat. code"]').selectOption('Material');
   };
   const bolt=(variant,Material)=>({kind:'bolt',family:'OT',mesc:'1234567892',pipeDn:25,variant,values:{Material}});
@@ -436,10 +440,8 @@ const check=(label,pass)=>{assert.ok(pass,label);checks.push(label);};
   check('duplicate contextual catalog and missing variant never auto-select',
    assert.deepEqual(v.records.map(r=>field(r,'Mat. code').status),['ambiguous-db-key','no-db-match'])===undefined);
   await cat([bolt('STANDARD','B')],'K');
-  v=await preview();
-  check('a catalog for a different revision cannot contribute values; source evidence stays usable',
-    v.warnings.length===1&&v.records.every(r=>field(r,'Mat. code').status==='catalog-class-revision-mismatch'&&
-      field(r,'Pipe dia (DN)').value===25));
+  check('a different revision cannot replace the active catalogue or result',await p.evaluate(()=>CapsMappingUI.get()?.db?.version==='1'&&
+    CapsMappingUI.get().records.map(r=>r.fields.find(f=>f.column==='Mat. code').status).join(',')==='ambiguous-db-key,no-db-match'));
   check('blank allowance and nonexact unrounded inches stay unresolved; 28 columns omit inches and rating',await p.evaluate(profile=>{
     const blank={...profile,caMm:null}, unrounded={...profile,caMm:'3',caInPlaces:null};
     return CapsClassProfile.resolve(blank,{},'Ca (mm)').status==='profile-value-unresolved'&&
@@ -458,7 +460,7 @@ const check=(label,pass)=>{assert.ok(pass,label);checks.push(label);};
   },profileData);
   check('editing only allowance changes exactly the two allowance columns for each row',onlyChanged);
 
-  await p.locator('#caps-map-db').setInputFiles([]);
+  if(await p.locator('#caps-map-remove-db').isVisible())await p.locator('#caps-map-remove-db').click();
   await p.locator('[name=variantSource]').selectOption('heading');
   await configureRows(5,'bolt',{family:'OT',componentColumn:'',lastRow:1,pipeColumn:2,boltCountColumn:3,boltLengthColumn:4,boltDiameterColumn:5,contextRow:1,contextColumn:1});
   await p.locator('[name=contextTableId]').selectOption({index:4});
@@ -502,7 +504,7 @@ const check=(label,pass)=>{assert.ok(pass,label);checks.push(label);};
   }));
 
   // Structured Word can store title, headings and data as independent physical tables.
-  await p.locator('#caps-map-db').setInputFiles([]);
+  if(await p.locator('#caps-map-remove-db').isVisible())await p.locator('#caps-map-remove-db').click();
   const roleDoc=await p.evaluate(async()=>{
    const z=new JSZip(),cell=t=>'<w:tc><w:p><w:r><w:t>'+t+'</w:t></w:r></w:p></w:tc>';
    const tbl=(...rows)=>'<w:tbl>'+rows.map(r=>'<w:tr>'+r.map(cell).join('')+'</w:tr>').join('')+'</w:tbl>';

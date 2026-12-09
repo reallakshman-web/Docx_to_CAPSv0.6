@@ -9,7 +9,7 @@
         <button type="button" id="conversion-open">Choose Word document</button>
         <nav aria-label="Conversion steps" class="conversion-steps">
           <a href="#conversion-source">1. Review Word</a>
-          <a href="#conversion-map">2. Map to CAPS</a>
+          <a href="#conversion-map" aria-current="step">2. Map to CAPS</a>
           <a href="#conversion-export">3. Export and verify</a>
         </nav>
       </header>
@@ -22,6 +22,8 @@
       <section id="conversion-map" class="conversion-step">
         <h3 tabindex="-1">2. Map the tables to CAPS</h3>
         <p>Load a Word source, then choose a preset. Only fields supported by that source are filled.</p>
+        <button type="button" id="conversion-open-find" aria-controls="conversion-find" aria-expanded="false">Find in Word or CAPS mapping</button>
+        <div id="conversion-find" hidden></div>
         <div id="conversion-map-slot"></div>
         <section id="conversion-next-card" class="caps-source-card conversion-next-card" aria-labelledby="conversion-next-heading">
           <h4 id="conversion-next-heading">Next step</h4>
@@ -50,6 +52,7 @@
         <button type="button" id="conversion-back-map" hidden>Back to mapping</button>
         <div id="conversion-export-slot"></div>
       </section>`;
+    const find=CapsFind.mount($('conversion-find'),$('conversion-open-find'));
     const panes=[
         ['conversion-source-slot',$('word-preserve-panel')],
         ['conversion-map-slot',$('caps-explicit-panel')],
@@ -77,6 +80,10 @@
         sync();
     });
     function go(section){
+        for(const link of root.querySelectorAll('.conversion-steps a')){
+            if(link.getAttribute('href')==='#'+section)link.setAttribute('aria-current','step');
+            else link.removeAttribute('aria-current');
+        }
         const heading=$(section).querySelector('h3');
         heading.focus({preventScroll:true});
         heading.scrollIntoView({block:'start'});
@@ -135,6 +142,7 @@
     const sync=()=>{
         // Legacy tabs temporarily own the controls; reconcile when this workspace remounts.
         if(!mounted)return;
+        find.refresh();
         $('conversion-continue').disabled=sourceReady.disabled;
         const preview=CapsMappingUI.get(),ready=!!preview;
         const gaps=renderDataCheck(preview), state=CapsMappingUI.progress(), csv=$('caps-typed-csv'), audit=$('caps-typed-audit');
@@ -197,6 +205,11 @@
         const use=(label,id,desc)=>{next.textContent=label;next.onclick=()=>focusControl(id);guide.textContent=desc;};
         secondary.hidden=true;
         if(!preview){
+            if(!$('caps-map-recheck').hidden){
+                use('Go to recheck mapped rows','caps-map-recheck',CapsMappingUI.progress().catalog?'Catalogue loaded. Your selections were kept. Review column bindings and recheck the mapped rows before exporting.':
+                    'Catalogue removed. Your selections were kept. Recheck the mapped rows to see what Word alone supports.');
+                return;
+            }
             use('Back to mapping options','conversion-recommended','No current mapping. Go back to Step 2 and select Convert this section to CAPS.');
             return;
         }
@@ -212,6 +225,13 @@
             return;
         }
         if(result){
+            if(!preview.db&&gaps.catalog.length){
+                use('Go to catalogue picker','caps-map-db','0 of '+result.rejected+' checked rows can export. No component catalogue is loaded. '+
+                    gaps.catalog.length+' component fields are unresolved. The export preset does not supply these values.');
+                secondary.hidden=false;secondary.textContent='Go to export audit';
+                secondary.onclick=()=>focusControl('caps-typed-audit');
+                return;
+            }
             use('Go to export audit','caps-typed-audit','0 rows are exportable. The audit lists why each row was rejected.');
             if(gaps.affected){
                 secondary.hidden=false;secondary.textContent='Return to mapping fixes';
@@ -236,8 +256,14 @@
             use('Go to matching export preset',preset.id,'Choose the matching preset or load an approved export policy.');
         }
         if(gaps.affected){
-            secondary.hidden=false;secondary.textContent='Go to mapping fixes';
-            secondary.onclick=()=>focusControl('conversion-recommended');
+            secondary.hidden=false;
+            if(!preview.db&&gaps.catalog.length){
+                secondary.textContent='Go to catalogue picker';
+                secondary.onclick=()=>focusControl('caps-map-db');
+            }else{
+                secondary.textContent='Go to mapping fixes';
+                secondary.onclick=()=>focusControl('conversion-recommended');
+            }
         }
     }
     const observer=new MutationObserver(sync);
@@ -245,6 +271,8 @@
         observer.observe(button,{attributes:true,attributeFilter:['disabled']});
     document.addEventListener('caps-mapping-invalidated',()=>queueMicrotask(sync));
     document.addEventListener('caps-export-progress',()=>queueMicrotask(sync));
+    document.addEventListener('caps-catalog-changed',()=>queueMicrotask(sync));
+    document.addEventListener('caps-catalog-rechecked',()=>{if(mounted)goExport();});
     $('conversion-export-slot').addEventListener('input',()=>queueMicrotask(sync));
     $('conversion-export-slot').addEventListener('change',()=>queueMicrotask(sync));
     $('conversion-export-slot').addEventListener('click',e=>{
