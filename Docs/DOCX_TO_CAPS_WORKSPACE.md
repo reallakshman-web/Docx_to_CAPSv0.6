@@ -41,3 +41,5 @@ CAPS-30 uses a unique numeric ASME rating from a preserved Word piping-class hea
 Original Word review distinguishes direct fields and exact point bounds from values derived from a range. Range endpoints and interior points are auditable against their original min/max values; those range-derived fields are not painted green. Download the original source-link audit to inspect the distinction.
 
 Native assembly figures can be audited as component uses when the title, branch note, quantities, and literal MESC cells are present. An assembly use is not a standalone CAPS component row without an approved exact catalog match. The local coverage script distinguishes missing source codes, missing context and explicitly unmatched reference alternatives; it does not promote provisional catalog values.
+
+After selecting a physical table or a matching preset section, review the **Selected Word table preview**. It shows numbered physical columns and Word rows, highlights mapped data rows and the code columns, and pages through longer tables. It reads preserved source text only, without changing the conversion; merged spans and unavailable cells are identified.
