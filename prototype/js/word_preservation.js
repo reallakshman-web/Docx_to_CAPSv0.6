@@ -194,7 +194,7 @@ const WordPreservation = (() => {
         return {schema:'word-preservation/v1', dispositions, extras, assets,
             scope:'Semantic Word text and table structure. Visual Word styling and pagination are not reproduced.'};
     }
-    function markerOwners(node) {
+    function markerOwners(node, useTextRun=true) {
         const ancestor = name => {
             for (let e=node;e;e=e.parentElement) if (tag(e,name)) return e;
             return null;
@@ -202,7 +202,7 @@ const WordPreservation = (() => {
         // A text highlight cannot show up on an instruction, a tab, a break,
         // or an empty run. Mark its physical paragraph or cell instead.
         const sourceRun=ancestor('r');
-        if (sourceRun && [...sourceRun.children].some(e=>tag(e,'t')&&e.textContent.trim()||
+        if (useTextRun && sourceRun && [...sourceRun.children].some(e=>tag(e,'t')&&e.textContent.trim()||
             tag(e,'noBreakHyphen'))) return [sourceRun];
         const cell=ancestor('tc');
         const paragraph=ancestor('p');
@@ -333,7 +333,7 @@ const WordPreservation = (() => {
             const green=new Set(evidence.exported.flatMap(tokens));
             for(const id of evidence.notExported.flatMap(tokens))green.delete(id);
             const copied=await JSZip.loadAsync(bytes);
-            const counts={green:0,yellow:0};
+            const counts={green:0,yellow:0,magenta:0,unmarked:report.assets?.length||0};
             for(const p of parts){
                 const clone=xml(await copied.file(p.part).async('string'));
                 const index=collectPart(clone,p.part,revision), runs=new Map();
@@ -346,6 +346,20 @@ const WordPreservation = (() => {
                     const list=runs.get(run)||[];list.push(r);runs.set(run,list);
                 }
                 let dirty=false;
+                // CAPS color does not conceal Word features lost in the first
+                // conversion. Mark that distinct condition on paragraph/cell
+                // shading so it cannot overwrite green/yellow for a text run.
+                const omitted=new Set();
+                for(const r of index.records){
+                    if(facts.get(r.id)?.status!=='not-converted')continue;
+                    const owners=markerOwners(index.byNode.get(r.id),false);
+                    if(!owners.length)counts.unmarked++;
+                    for(const owner of owners)omitted.add(owner);
+                }
+                for(const owner of omitted){
+                    markOwner(clone,owner,'not-converted');
+                    counts.magenta++;dirty=true;
+                }
                 for(const [run,list] of runs){
                     const visible=list.filter(x=>x.kind==='text');
                     if(!visible.length||visible.some(x=>facts.get(x.id)?.status!=='preserved')||

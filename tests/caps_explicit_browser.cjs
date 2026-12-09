@@ -172,6 +172,23 @@ const check=(label,pass)=>{assert.ok(pass,label);checks.push(label);};
     afterExport.colors.filter(([t])=>t==='071').every(([,c])=>c==='yellow')&&
     afterExport.colors.filter(([t])=>t==='-').every(([,c])=>c==='yellow')&&
     afterExport.colors.some(([t,c])=>t===''&&c===null));
+  check('partial reuse stays yellow, separate exact text stays green, and lost Word content is marked separately',await p.evaluate(async()=>{
+    const W=XYInventory.W, zip=new JSZip();
+    const row=(t,extra='')=>'<w:tr><w:tc><w:p><w:r><w:t>'+t+'</w:t>'+extra+'</w:r></w:p></w:tc></w:tr>';
+    zip.file('word/document.xml','<w:document xmlns:w="'+W+'"><w:body><w:tbl>'+
+       row('031')+row('040')+row('051','<w:drawing/>')+'</w:tbl></w:body></w:document>');
+    const converted=await WordPreservation.convert(await zip.generateAsync({type:'uint8array'}));
+    const report=await converted.review();
+    const cells=report.dispositions.filter(r=>r.kind==='cell').map((x,i)=>({...x,raw:['031','040','051'][i]}));
+    const result=await converted.capsHighlighted({wordSha:report.revision,htmlSha:report.htmlSha256,
+        exported:cells,notExported:[cells[0]]},report);
+    const review=await JSZip.loadAsync(result.bytes), doc=new DOMParser().parseFromString(await review.file('word/document.xml').async('string'),'application/xml');
+    const runs=[...doc.getElementsByTagNameNS(W,'r')];
+    const colors=runs.map(e=>e.getElementsByTagNameNS(W,'highlight')[0]?.getAttributeNS(W,'val'));
+    const shading=[...doc.getElementsByTagNameNS(W,'p')].map(e=>e.getElementsByTagNameNS(W,'shd')[0]?.getAttributeNS(W,'fill'));
+    return result.counts.green===1&&result.counts.yellow===2&&result.counts.magenta===1&&result.counts.unmarked===0&&
+        colors.join(',')==='yellow,green,yellow'&&shading.join(',')===',,FFB6D9';
+  }));
   const proof=JSON.parse(files.audit.data);
   await p.evaluate(x=>{window.testCapsProof=x;},proof);
   const originalFixture=await p.evaluate(async input=>{
