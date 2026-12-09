@@ -38,7 +38,7 @@ const check=(title,ok)=>{assert.ok(ok,title);checks.push(title);};
                 '<w:sdt><w:sdtContent>'+p('Control &amp; &lt;tag&gt;')+'</w:sdtContent></w:sdt>'+
                 '<w:p><w:r><w:t>Visible</w:t><w:drawing/></w:r></w:p>'+
                 '</w:body>'));
-            z.file('word/header1.xml',doc('hdr',p('Header')));
+            z.file('word/header1.xml',doc('hdr',p('Header')+'<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r><w:r><w:t>7</w:t></w:r></w:p>'));
             z.file('word/footer1.xml',doc('ftr',p('Footer')));
             z.file('customXml/item.bin',new Uint8Array([18,31]));
             return z.generateAsync({type:'base64'});
@@ -57,6 +57,13 @@ const check=(title,ok)=>{assert.ok(ok,title);checks.push(title);};
         const html=await grab('word-preserve-html');
         let report=JSON.parse(await grab('word-preserve-audit'));
         const entries=report.dispositions;
+        const actualReview=await grab('word-preserve-docx');
+        const reread=JSON.parse(await grab('word-preserve-audit'));
+        check('downloaded Word copy reports actual visible colors for invisible Word field controls',
+            reread.dispositions.filter(x=>x.part==='word/header1.xml'&&x.kind==='exception').length===2&&
+            reread.dispositions.filter(x=>x.part==='word/header1.xml'&&x.kind==='exception').every(x=>
+                x.wordMarker?.style==='shd'&&x.wordMarker.color==='magenta'&&x.wordMarker.path.endsWith('/p[2]'))&&
+            !reread.dispositions.some(x=>x.wordMarker?.color==='yellow')&&actualReview.byteLength>0);
         check('UI audit binds input and HTML hashes',report.revision===sha(Buffer.from(f,'base64'))&&report.htmlSha256===sha(html));
         check('nested table owns its own row and cell',entries.filter(x=>x.kind==='table').length===2&&
             entries.filter(x=>x.kind==='cell').length===3&&entries.find(x=>x.kind==='cell'&&x.span===2)?.status==='preserved');
@@ -80,9 +87,14 @@ const check=(title,ok)=>{assert.ok(ok,title);checks.push(title);};
             const tables=[...move.querySelectorAll('table')];
             tables[0].tBodies[0].append(tables[1].rows[0]);
             const wrong=await c.review(move.documentElement.outerHTML);
-            return {highlights,wrongOwnership:wrong.dispositions.filter(x=>x.reason==='HTML ownership or sibling order differs.').length,
+            const changedStructure=await c.highlighted(move.documentElement.outerHTML);
+            const header=new DOMParser().parseFromString(await copy.file('word/header1.xml').async('string'),'application/xml');
+            return {highlights,counts:h.counts, tableMarks:changedStructure.report.dispositions.filter(r=>
+                    r.status==='changed'&&r.kind==='row').flatMap(r=>r.wordMarkers||[]),
+                headerFieldShade:header.getElementsByTagNameNS(W,'shd')[0]?.getAttributeNS(W,'fill'),
+                wrongOwnership:wrong.dispositions.filter(x=>x.reason==='HTML ownership or sibling order differs.').length,
                 untouched:['word/header1.xml','word/footer1.xml','customXml/item.bin'].every(n=>!!copy.file(n)),
-                originalHeader:await source.file('word/header1.xml').async('string'),copyHeader:await copy.file('word/header1.xml').async('string'),
+                originalHeader:await source.file('word/footer1.xml').async('string'),copyHeader:await copy.file('word/footer1.xml').async('string'),
                 altered:h.report.dispositions.filter(x=>x.status==='changed').map(x=>[x.text,x.htmlText]),
                 missing:h.report.dispositions.filter(x=>x.status==='not-converted'&&x.kind==='text').map(x=>x.text)};
         },{f,W});
@@ -90,7 +102,10 @@ const check=(title,ok)=>{assert.ok(ok,title);checks.push(title);};
             JSON.stringify(result.missing)===JSON.stringify(['REMOVE']));
         check('copy marks changed yellow and missing pink without modifying original text',
             JSON.stringify(result.highlights)===JSON.stringify([['CHANGE','yellow'],['REMOVE','magenta'],['Visible','magenta']]));
-        check('mis-owned nested row fails audit despite same text',result.wrongOwnership>0);
+        check('mis-owned nested row fails audit despite same text and visibly shades its physical cell',
+            result.wrongOwnership>0&&result.tableMarks.some(x=>x.kind==='tc'&&x.style==='shd'&&x.color==='yellow'));
+        check('Word field controls share one magenta marker; counts are visible colors, not duplicate issues',
+            result.headerFieldShade==='FFB6D9'&&result.counts.yellow===1&&result.counts.magenta===3&&result.counts.unmarked===0);
         check('review copy retains unchanged OPC parts byte-for-byte',result.untouched&&result.originalHeader===result.copyHeader);
         let benchmark=null;
         if(sample) {
@@ -112,7 +127,8 @@ const check=(title,ok)=>{assert.ok(ok,title);checks.push(title);};
             check('sample never modified and artifacts bound to sample and HTML',sha(original)===sha(fs.readFileSync(sample))&&
                 report.revision===sha(original)&&report.htmlSha256===sha(target));
             benchmark={tables:tables.length,cells:cells.length,counts:report.dispositions.reduce((a,r)=>(a[r.status]=(a[r.status]||0)+1,a),{}),
-                assets:report.assets.length,wordMarked:report.dispositions.filter(r=>r.wordMarked).length};
+                assets:report.assets.length,wordMarked:report.dispositions.filter(r=>r.wordMarked).length,
+                distinctReviewMarkers:new Set(report.dispositions.flatMap(r=>(r.wordMarkers||[]).map(m=>r.part+':'+m.path+':'+m.color))).size};
             if(out) {
                 for(const [name,data] of [['native-structure.html',target],['native-audit.json',JSON.stringify(report)],['native-review.docx',review]]) {
                     fs.writeFileSync(path.join(out,name),data);
