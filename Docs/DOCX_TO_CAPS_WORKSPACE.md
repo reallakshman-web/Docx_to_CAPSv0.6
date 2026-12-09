@@ -15,7 +15,9 @@ Keep the actions for converting and downloading above the frame. Inside it, pres
 
 ### Matrix rule presets
 
-Seven labeled icons cover the existing source layouts: single-DN column matrix, run/branch pairs, branch/run ranges, bolt variants in a column or heading, thermowell lengths, and assembly uses. They activate the corresponding explicit form fields without changing a selection, CAPS schema, DB, class values, marker or coordinates. A changed mode invalidates stale preview and typed export results. The active layout is shown on both the icon and the manual selector.
+Set a piping class profile first when class-level values are needed. Click one of the seven matrix presets. A uniquely identified section fills the physical table, rows, applicable columns, and exact source marker; where multiple sections match, pick one by table, row span and MESC/DN columns. Review the editable values and click **Convert this section to CAPS**. This creates the mapping used by Step 3; the export file still uses the existing explicit field policy and catalog evidence.
+
+The suggested rule comes from uniquely labeled preserved cells or a `caps-selection-set/v1` file loaded under **Load saved preset mappings**. A saved recipe is accepted only for its exact Word revision. The original five benchmark recipe files are not distributed with the app. Generic presets do not guess unlabeled axes, optional component fields, an unspecified run DN series, a catalog, corrosion allowance, or rating. The default CAPS layout is the editable 30-column layout unless the user chose a layout or uses a matching saved recipe. Blank marker means no literal is treated as an exclusion. Invalid rows inside a matched section are reported by the existing mapper, not silently dropped.
 
 ### Which Word review should I download?
 

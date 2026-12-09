@@ -93,6 +93,20 @@ const CapsExplicit = (() => {
         return {schema:value.schema,classId:value.classId,revision:value.revision,version:value.version,authority:value.authority,digest:await XYInventory.hash(raw),rows,assemblies,assembliesAcrossFamilies,fields,
             ...(provisional?{basis:value.basis,sourceSha:value.sourceSha,referenceSha:value.referenceSha,referenceRevision:value.referenceRevision}:{})};
     }
+    function cellFacts(source,cell,context=false){
+        const row=cell?.parentElement;
+        const fact=source.ledger.get(id(cell));
+        if(!cell||fact?.kind!=='cell'||fact.status!=='preserved'||fact.owner!==id(row)||
+            (!context&&cell.colSpan!==1)||cell.hasAttribute('data-vertical-merge')||row.hasAttribute('data-grid-before')||
+            row.hasAttribute('data-grid-after')||cell.querySelector('table, [data-kind="story"]'))return null;
+        return {id:fact.id,part:fact.part,path:fact.path,raw:cellText(cell)};
+    }
+    function inspect(source,table){
+        return table.rows.map(row=>sectionCells(row).map(cell=>({
+            text:cellFacts(source,cell)?.raw??null,
+            heading:cellFacts(source,cell,true)?.raw??null
+        })));
+    }
     function map(source, plan, db=null) {
         const columns=profiles[plan.profile];
         if(!columns)throw Error('Select a CAPS layout.');
@@ -135,28 +149,21 @@ const CapsExplicit = (() => {
         if(mode==='range'&&(!Array.isArray(runSizes)||!runSizes.length||runSizes.length>500||
             runSizes.some(x=>!Number.isSafeInteger(x)||x<=0)||new Set(runSizes).size!==runSizes.length))
             throw Error('Enter the explicit, unique run DN series for range expansion.');
-        if(typeof plan.marker!=='string'||!plan.marker||/^[0-9]+$/.test(plan.marker))
+        if(plan.marker!=null&&(typeof plan.marker!=='string'||!plan.marker||/^[0-9]+$/.test(plan.marker)))
             throw Error('Declare the exact non-applicable marker used by this source.');
         const bindings=plan.dbBindings||{};
         for(const [field,name] of Object.entries(bindings)) {
             if(!columns.includes(field)||['MESC number','Size 1 (DN)'].includes(field)||typeof name!=='string'||!name||
                 !db?.fields.has(name))throw Error('Invalid or unavailable DB binding for '+field+'.');
         }
-        const cellFacts=(cell,context=false)=>{
-            const row=cell?.parentElement;
-            const fact=source.ledger.get(id(cell));
-            if(!cell||fact?.kind!=='cell'||fact.status!=='preserved'||fact.owner!==id(row)||
-                (!context&&cell.colSpan!==1)||cell.hasAttribute('data-vertical-merge')||row.hasAttribute('data-grid-before')||
-                row.hasAttribute('data-grid-after')||cell.querySelector('table, [data-kind="story"]'))return null;
-            return {id:fact.id,part:fact.part,path:fact.path,raw:cellText(cell)};
-        };
-        const read=(cells,n)=>cellFacts(cells[n-1]);
+        const fact=(cell,context=false)=>cellFacts(source,cell,context);
+        const read=(cells,n)=>fact(cells[n-1]);
         let componentHeading=null;
         if(plan.componentHeaderRow!=null){
             const row=position(plan.componentHeaderRow,'Component header row');
             if(!['pair','range'].includes(mode)||plan.componentColumn||row>=first)
                 throw Error('Select a component header above the data, instead of a component column.');
-            componentHeading=cellFacts(sectionCells(chosen.rows[row-1])[left-1],true);
+            componentHeading=fact(sectionCells(chosen.rows[row-1])[left-1],true);
             if(!componentHeading?.raw.trim())
                 throw Error('The selected MESC column needs a preserved component heading.');
         }
@@ -167,7 +174,7 @@ const CapsExplicit = (() => {
             if(!t||t.part!==chosen.part||t.table.parentElement.closest('[data-source-id]')!==chosen.table.parentElement.closest('[data-source-id]')||
                 t.number>chosen.number||(t.id===chosen.id&&contextRow>=first))
                 throw Error('Select an earlier title in the same Word story or table, before the data rows.');
-            context=cellFacts(t.rows[contextRow-1]?sectionCells(t.rows[contextRow-1])[contextColumn-1]:null,true);
+            context=fact(t.rows[contextRow-1]?sectionCells(t.rows[contextRow-1])[contextColumn-1]:null,true);
             if(!context?.raw.trim())throw Error('Selected title cell must contain preserved text.');
             if(mode==='thermowell'){
                 thermowellDN=capsThermowellDN(context.raw);
@@ -212,7 +219,7 @@ const CapsExplicit = (() => {
                 const quantity=mode==='assembly'?read(cells,plan.useQuantityColumn):null;
                 const source=[prefix,token,run,branch,min,max,pipe,variant,familyCell,component,boltCount,boltLength,boltDiameter,stemLength,quantity,boltTitle?null:context,...typedHeaders].filter(Boolean);
                 const witness={row,column:col,source};
-                if(token?.raw===plan.marker){exclusions.push({...witness,reason:'Explicit not-applicable marker',status:'excluded'});continue;}
+                if(plan.marker!=null&&token?.raw===plan.marker){exclusions.push({...witness,reason:'Explicit not-applicable marker',status:'excluded'});continue;}
                 const mesc=mode==='matrix'?prefix&&token&&token.raw.length===width?prefix.raw+token.raw:null:token?.raw;
                 if(!mesc||!/^[0-9]{10}$/.test(mesc)||(mode==='matrix'&&(!/^\d+$/.test(prefix.raw)||!/^\d+$/.test(token.raw)))||
                     (plan.familyColumn&&!family)||(plan.componentColumn&&!component?.raw.trim())||((mode==='matrix'||mode==='pair')&&!validDN(run))||
@@ -362,5 +369,5 @@ const CapsExplicit = (() => {
             unclassifiedTables:base.unclassifiedTables.filter(x=>!consumed.has(x.id))};
     }
 
-    return {profiles,readSource,readDb,map,combine,validateSelections};
+    return {profiles,readSource,readDb,inspect,map,combine,validateSelections};
 })();
