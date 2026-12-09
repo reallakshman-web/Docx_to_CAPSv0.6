@@ -89,16 +89,27 @@ const root=path.resolve(process.env.XY_SITE_ROOT||'prototype');
   // Contextual catalog records require a named family.
   await page.locator('#caps-matrix-settings').evaluate(el=>el.open=true);
   await page.locator('[name=family]').fill('Test family');await map();
+  const attachRaw=async (buffer)=>page.locator('#caps-map-db').setInputFiles({name:'catalog.json',mimeType:'application/json',buffer});
+  const pick=async spec=>attachRaw(Buffer.from(JSON.stringify(spec)));
   const attach=async spec=>{
-    await page.locator('#caps-map-db').setInputFiles({name:'catalog.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(spec))});
-    await page.getByText('Loaded Browser fixture',{exact:false}).waitFor();
+    await pick(spec);
+    await page.waitForFunction(()=>document.getElementById('caps-catalog-import-status').textContent.startsWith('Loaded Browser fixture'));
   };
-  await attach(await makeCatalog('K'));await map();
+  await attachRaw(Buffer.from('{'));
+  await page.waitForFunction(()=>document.getElementById('caps-catalog-import-status').textContent.startsWith('Catalogue not loaded.'));
   assert.equal((await field('Short name')).status,'unmapped');
-  assert.match(await page.locator('#caps-map-status').textContent(),/Catalog class or revision differs/);
-  await attach(await makeCatalog('L',true));await map();
+  await pick(await makeCatalog('K'));
+  await page.waitForFunction(()=>document.getElementById('caps-catalog-import-status').textContent.includes('Load one for T100 Rev L'));
+  assert.equal((await field('Short name')).status,'unmapped');
+  const recheck=page.locator('#caps-map-recheck');
+  await attach(await makeCatalog('L',true));
+  assert.equal(await page.evaluate(()=>CapsMappingUI.get()),null);
+  assert.equal(await recheck.isVisible(),true);
+  assert.equal(await page.locator('#caps-typed-audit').isDisabled(),true);
+  await exportNext.click();assert.equal(await active(),'caps-map-recheck');
+  await recheck.click();
   assert.equal((await field('Short name')).status,'ambiguous-db-key');
-  await attach(await makeCatalog('L'));await map();
+  await attach(await makeCatalog('L'));await recheck.click();
   await page.locator('#caps-policy-confirm').uncheck();
   assert.equal((await field('Short name')).value,'TEST');
   assert.equal((await field('Short name')).evidence.version,'T1');
@@ -151,6 +162,42 @@ const root=path.resolve(process.env.XY_SITE_ROOT||'prototype');
   await page.locator('#caps-word-ca-places').fill('4');await map();
   assert.equal((await field('Ca (in)')).value,0.1181);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  // Two disjoint reviewed selections survive a valid new catalogue, and are rechecked together.
+  const two=await page.evaluate(async()=>{
+   const zip=new JSZip(), cell=s=>'<w:tc><w:p><w:r><w:t>'+s+'</w:t></w:r></w:p></w:tc>',
+     row=(...v)=>'<w:tr>'+v.map(cell).join('')+'</w:tr>', tab=(...v)=>'<w:tbl>'+v.join('')+'</w:tbl>';
+   zip.file('word/document.xml','<w:document xmlns:w="'+XYInventory.W+'"><w:body>'+
+     tab(row('Class no.','T100'),row('Revision letter','L'),row('ASME rating','Class 150'),row('Corrosion allowance','0 mm'))+
+     tab(row('MESC prefix','25'),row('0123456','031'),row('1123456','032'))+'</w:body></w:document>');
+   return zip.generateAsync({type:'base64'});
+  });
+  await load('two.docx',two);
+  await page.locator('#caps-matrix-settings').evaluate(el=>el.open=true);
+  await page.locator('[name=family]').fill('Test family');
+  await page.locator('[name=lastRow]').fill('2');await map();
+  await page.locator('#caps-map-add').click();
+  await page.locator('[name=lastRow]').fill('3');
+  await page.locator('[name=firstRow]').fill('3');await map();
+  const second=(await makeCatalog('L')).rows[0];
+  await page.locator('#caps-map-add').click();
+  await page.locator('#caps-map-combine').click();
+  const codes=()=>page.evaluate(()=>CapsMappingUI.get().records.map(r=>r.mesc));
+  assert.deepEqual(await codes(),['0123456031','1123456032']);
+  const selection=(await makeCatalog('L')).rows[0];
+  selection.values['Short name']='NEW-1';
+  second.values['Short name']='NEW-2';
+  await attachRaw(Buffer.from('{'));
+  await page.waitForFunction(()=>document.getElementById('caps-catalog-import-status').textContent.startsWith('Catalogue not loaded.'));
+  assert.deepEqual(await codes(),['0123456031','1123456032']);
+  await attach({schema:'caps-db/v2',classId:'T100',revision:'L',version:'T2',authority:'Browser fixture',rows:[selection,second]});
+  assert.match(await page.locator('#caps-map-saved').textContent(),/^2 reviewed selections/);
+  assert.equal(await page.evaluate(()=>CapsMappingUI.get()),null);
+  await recheck.click();
+  assert.deepEqual(await codes(),['0123456031','1123456032']);
+  assert.deepEqual(await page.evaluate(()=>CapsMappingUI.get().records.map(r=>r.fields.find(f=>f.column==='Short name').value)),['NEW-1','NEW-2']);
+  await attachRaw(Buffer.from('{'));
+  await page.waitForFunction(()=>document.getElementById('caps-catalog-import-status').textContent.startsWith('Catalogue not loaded.'));
+  assert.deepEqual(await codes(),['0123456031','1123456032']);
   assert.deepEqual(errors,[]);
   console.log('Guided CAPS: checked source identity, no invented zero, manual and Word allowance, scope mismatch, duplicate catalog, typed CSV, conflicts, rounding, and mobile focus.');
  }finally{await browser.close();}

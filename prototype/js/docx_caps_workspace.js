@@ -205,6 +205,11 @@
         const use=(label,id,desc)=>{next.textContent=label;next.onclick=()=>focusControl(id);guide.textContent=desc;};
         secondary.hidden=true;
         if(!preview){
+            if(!$('caps-map-recheck').hidden){
+                use('Go to recheck mapped rows','caps-map-recheck',CapsMappingUI.progress().catalog?'Catalogue loaded. Your selections were kept. Review column bindings and recheck the mapped rows before exporting.':
+                    'Catalogue removed. Your selections were kept. Recheck the mapped rows to see what Word alone supports.');
+                return;
+            }
             use('Back to mapping options','conversion-recommended','No current mapping. Go back to Step 2 and select Convert this section to CAPS.');
             return;
         }
@@ -266,6 +271,8 @@
         observer.observe(button,{attributes:true,attributeFilter:['disabled']});
     document.addEventListener('caps-mapping-invalidated',()=>queueMicrotask(sync));
     document.addEventListener('caps-export-progress',()=>queueMicrotask(sync));
+    document.addEventListener('caps-catalog-changed',()=>queueMicrotask(sync));
+    document.addEventListener('caps-catalog-rechecked',()=>{if(mounted)goExport();});
     $('conversion-export-slot').addEventListener('input',()=>queueMicrotask(sync));
     $('conversion-export-slot').addEventListener('change',()=>queueMicrotask(sync));
     $('conversion-export-slot').addEventListener('click',e=>{

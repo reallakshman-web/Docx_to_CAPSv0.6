@@ -28,6 +28,13 @@ const CapsMappingUI = (() => {
     },true);
     let source=null, database=null, result=null, sourceVersion=0, dbVersion=0, liveRun=null, sourcePreset=null;
     const saved=[];
+    const catalogueNotice=$('caps-catalog-import-status'), recheck=$('caps-map-recheck');
+    let pendingRecheck=null;
+    const clearRecheck=()=>{pendingRecheck=null;recheck.hidden=true;};
+    function bindings(){
+        return Object.fromEntries([...bindingArea.querySelectorAll('select')]
+            .filter(node=>node.value).map(node=>[node.dataset.capsColumn,node.value]));
+    }
     let recipes=[], presetChoices=[], userTable='', activePreset=null, recipeAttempt=0, suggestedFields=new Set();
     const presetFile=$('caps-preset-file'), sectionChoice=$('caps-preset-section'), sectionLabel=$('caps-preset-section-label'),
         presetResult=$('caps-preset-result');
@@ -87,7 +94,7 @@ const CapsMappingUI = (() => {
         if(first){previewOffset=Math.floor((first-1)/previewPageSize)*previewPageSize;renderTable();}
     };
 
-    function clearResult(){result=null;$('caps-map-evidence').disabled=true;preview.replaceChildren();document.dispatchEvent(new Event('caps-mapping-invalidated'));}
+    function clearResult(){clearRecheck();result=null;$('caps-map-evidence').disabled=true;preview.replaceChildren();document.dispatchEvent(new Event('caps-mapping-invalidated'));}
     const changed=()=>{sourcePreset=null;clearResult();if(source)message.textContent='Ready to preview the current settings.';};
     function sourceControls(s) {
         saved.length=0;showSaved();source=s;form.hidden=!s?.tables.length;mappingSettings.open=true;
@@ -96,6 +103,7 @@ const CapsMappingUI = (() => {
         clearSuggested();
         for(const key of [...CapsSectionPresets.numeric,'family','marker','runSizes'])form.elements.namedItem(key).value='';
         presetResult.textContent='';
+        catalogueNotice.textContent='';
         for(const select of [table,form.elements.contextTableId,form.elements.stemHeaderTableId]){
             select.replaceChildren();option(select,'Select a preserved table','');
             if(s)for(const t of s.tables)option(select,t.number+' / '+t.part+' / '+(t.title||'(untitled)'),t.id);
@@ -132,8 +140,8 @@ const CapsMappingUI = (() => {
         } catch(e){if(token===sourceVersion)sourceState.textContent=e.message;}
         finally{if(loadingWord===token)loadingWord=0;}
     }
-    function refreshBindings(auto=false) {
-        const previous=Object.fromEntries([...bindingArea.querySelectorAll('select')].map(s=>[s.dataset.capsColumn,s.value]));
+    function refreshBindings(auto=false,retain=true) {
+        const previous=retain?Object.fromEntries([...bindingArea.querySelectorAll('select')].map(s=>[s.dataset.capsColumn,s.value])):{};
         bindingArea.replaceChildren();
         const cols=CapsExplicit.profiles[$('caps-map-profile').value]||[];
         const basis=$('caps-catalog-basis');
@@ -168,18 +176,53 @@ const CapsMappingUI = (() => {
     });
     $('caps-map-profile').onchange=()=>{updateLayout();refreshBindings();};
     $('caps-map-db').onchange=async e=>{
-        const f=e.target.files[0],token=++dbVersion;
-        database=null;saved.length=0;showSaved();refreshBindings();clearResult();
+        const f=e.target.files[0],token=++dbVersion,currentSource=source;
+        e.target.value='';
+        if(!f)return;
+        catalogueNotice.textContent='Reading catalogue…';
         try {
-            if(!f) return;
             if(f.size>32*1024*1024)throw Error('DB snapshot exceeds the import limit.');
             const next=await CapsExplicit.readDb(await f.text());
             if(token!==dbVersion)return;
-            database=next;refreshBindings(true);
-            message.textContent='Loaded '+next.authority+' · version '+next.version+'. Review the column bindings below.';
-        } catch(error){if(token===dbVersion)fail(error);}
+            if(source!==currentSource)throw Error('The Word source changed during import. Choose the catalogue again.');
+            const profile=activeProfile(), identity=source?.classIdentity;
+            const classId=profile?.classId??identity?.classId, revision=profile?.revision??identity?.classRevision;
+            if(next.schema==='caps-db/v2'&&(!classId||next.classId!==classId||next.revision!==revision)){
+                throw Error(classId&&revision
+                    ?'This catalogue is for '+next.classId+' Rev '+next.revision+'. Load one for '+classId+' Rev '+revision+'.'
+                    :'Confirm the piping class and revision before loading a class-specific catalogue.');
+            }
+            if(next.basis&&next.sourceSha!==source?.revision)
+                throw Error('This benchmark catalogue belongs to another Word document.');
+            const label='Loaded '+next.authority+' · version '+next.version+'. ';
+            if(database?.digest===next.digest){catalogueNotice.textContent=label+'This catalogue is already in use.';return;}
+            installCatalogue(next,label);
+        }catch(error){
+            if(token===dbVersion)catalogueNotice.textContent='Catalogue not loaded. '+error.message+' Existing selections and results were kept.';
+        }
+    };
+    const removeCatalogue=$('caps-map-remove-db');
+    function installCatalogue(next,label){
+        const previous=result??pendingRecheck?.mapping;
+        const replay=previous&&!previous.plan.matrices?.some(p=>p.benchmarkCatalogue&&p.benchmarkCatalogue!==next?.digest);
+        clearResult();
+        database=next;refreshBindings(!!next,false);removeCatalogue.hidden=!next;
+        if(replay){pendingRecheck={mapping:previous,source};recheck.hidden=false;}
+        const locked=saved.some(p=>p.plan.benchmarkCatalogue&&p.plan.benchmarkCatalogue!==next?.digest);
+        const instruction=replay?(next?'Review the column bindings, then recheck mapped rows.':'Recheck mapped rows without the catalogue.'):
+            (next?'Review the column bindings, then convert the section.':'Convert a section to preview Word-only mapping.');
+        catalogueNotice.textContent=label+instruction+
+            (locked?' Imported benchmark selections remain tied to their original catalogue.':'');
+        message.textContent=instruction;
+        document.dispatchEvent(new Event('caps-catalog-changed'));
+    }
+    removeCatalogue.onclick=()=>{
+        ++dbVersion;
+        if(database)installCatalogue(null,'Catalogue removed. ');
     };
     form.addEventListener('input',e=>{
+        if(e.target.id==='caps-map-db')return;
+        if(bindingArea.contains(e.target)&&pendingRecheck)return;
         if(e.target.name)suggestedFields.delete(e.target.name);
         if(e.target.closest('#caps-class-fields')||e.target.id==='caps-class-enabled'){
             ++profileLoad;saved.length=0;showSaved();
@@ -471,11 +514,29 @@ const CapsMappingUI = (() => {
                 if(raw.some(x=>!/^\d+$/.test(x)))throw Error('Run size series needs comma-separated whole DN values.');
                 plan.runSizes=raw.map(Number);
             }
-            for(const node of bindingArea.querySelectorAll('select')) {
-                if(node.value)plan.dbBindings[node.dataset.capsColumn]=node.value;
-            }
-            result=CapsExplicit.map(source,plan,database);
-            if(sourcePreset&&sourcePreset.tableId===plan.tableId)result.presetEvidence=sourcePreset;
+            plan.dbBindings=bindings();
+            showResult(mapPlan(plan,sourcePreset));
+        }catch(err){fail(err);}
+    };
+    function mapPlan(plan,preset){
+        const mapped=CapsExplicit.map(source,plan,database);
+        if(preset?.tableId===plan.tableId)mapped.presetEvidence=preset;
+        return mapped;
+    }
+    function replayPart(part){
+        if(part.plan.benchmarkCatalogue&&part.plan.benchmarkCatalogue!==database?.digest)
+            throw Error('Imported benchmark selections require their original provisional catalogue.');
+        return part.db?.digest===database?.digest?part:
+            mapPlan({...part.plan,dbBindings:bindings()},part.presetEvidence);
+    }
+    function showResult(next){
+        result=next;
+        if(result.plan.matrices){
+            showUses(result);
+            message.textContent=result.records.length+' combined candidates · '+result.issues.length+
+                ' input issues · '+result.exclusions.length+' explicit exclusions · '+result.unclassifiedTables.length+
+                ' tables not mapped. Field evidence is in the download.'+(result.warnings?.length?' '+result.warnings.join(' '):'');
+        }else{
             const incomplete=result.records.filter(r=>r.disposition!=='mapped-preview').length;
             message.textContent=result.records.length+' mapped candidates · '+incomplete+' incomplete or conflicting · '+result.issues.length+
                 ' input issues · '+result.exclusions.length+' explicit exclusions · '+result.unclassifiedTables.length+' tables not mapped.'+(result.warnings?.length?' '+result.warnings.join(' '):'');
@@ -487,8 +548,22 @@ const CapsMappingUI = (() => {
                 s.textContent='Source and field evidence';p.textContent=JSON.stringify({source:x.source,fields:x.fields},null,2);
                 p.style.overflow='auto';d.append(s,p);item.append(heading,d);list.append(item);
             }
-            preview.append(list);showUses(result);$('caps-map-evidence').disabled=false;
-        }catch(err){fail(err);}
+            preview.append(list);showUses(result);
+        }
+        $('caps-map-evidence').disabled=false;
+    }
+    recheck.onclick=()=>{
+        const entry=pendingRecheck;
+        if(!entry||entry.source!==source||(liveRun&&WordPreservationUI.get()!==liveRun))return;
+        try{
+            const old=entry.mapping;
+            const next=old.plan.matrices
+                ?CapsExplicit.combine(saved.map(replayPart))
+                :mapPlan({...old.plan,dbBindings:bindings()},old.presetEvidence);
+            clearResult();showResult(next);
+            catalogueNotice.textContent=database?'Mapped rows rechecked with '+database.authority+' / '+database.version+'.':'Mapped rows rechecked without a catalogue.';
+            document.dispatchEvent(new Event('caps-catalog-rechecked'));
+        }catch(error){catalogueNotice.textContent=error.message;}
     };
     $('caps-map-evidence').onclick=()=>{
         if(!result||(liveRun&&WordPreservationUI.get()!==liveRun)){clearResult();return;}
@@ -518,7 +593,7 @@ const CapsMappingUI = (() => {
         const x=result;
         if(!x?.plan?.tableId||(liveRun&&WordPreservationUI.get()!==liveRun))return;
         try {
-            CapsExplicit.validateSelections([...saved,x]);
+            CapsExplicit.validateSelections([...saved.map(replayPart),x]);
             saved.push(x);showSaved();
         } catch(e){fail(e);}
     };
@@ -537,7 +612,7 @@ const CapsMappingUI = (() => {
             const tableId=n=>current.tables.find(t=>t.number===n)?.id;
             const parts=pack.plans.map(({tableIndex,contextIndex,headerIndex,...rule})=>CapsExplicit.map(current,
                 {...rule,tableId:tableId(tableIndex),contextTableId:contextIndex===undefined?undefined:tableId(contextIndex),
-                    stemHeaderTableId:headerIndex===undefined?undefined:tableId(headerIndex),profile:pack.layout,classProfile:profile,dbBindings:pack.bindings},db));
+                    stemHeaderTableId:headerIndex===undefined?undefined:tableId(headerIndex),profile:pack.layout,classProfile:profile,dbBindings:pack.bindings,benchmarkCatalogue:db.digest},db));
             CapsExplicit.validateSelections(parts);
             saved.splice(0,saved.length,...parts);showSaved();
             $('caps-map-combine').click();
@@ -550,10 +625,7 @@ const CapsMappingUI = (() => {
             if(!source||(liveRun&&WordPreservationUI.get()!==liveRun))throw Error('Load or refresh the structured source.');
             if(saved.some(p=>p.profile!==$('caps-map-profile').value))
                 throw Error('Saved matrices use a different layout. Use that layout or clear the saved selection.');
-            result=CapsExplicit.combine(saved);showUses(result);
-            message.textContent=result.records.length+' combined candidates · '+result.issues.length+
-                ' input issues · '+result.exclusions.length+' explicit exclusions · '+result.unclassifiedTables.length+' tables not mapped. Field evidence is in the download.'+(result.warnings?.length?' '+result.warnings.join(' '):'');
-            $('caps-map-evidence').disabled=false;
+            showResult(CapsExplicit.combine(saved.map(replayPart)));
         }catch(error){fail(error);}
     };
     showSaved();

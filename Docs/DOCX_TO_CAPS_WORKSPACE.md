@@ -80,3 +80,11 @@ If export finds no eligible rows because the component catalogue is
 missing, Step 3 points directly to its file picker. The export audit
 remains available. An export profile sets rules; it never fills catalogue
 values.
+
+A malformed catalogue or one for a different class/revision leaves the current
+mapping intact. A valid replacement (or **Remove catalogue**) retains reviewed
+table selections but invalidates earlier export checks. Review bindings, choose
+**Recheck mapped rows**, then check exportable rows with the current export
+profile. Only exact, documented bindings are suggested for a new catalogue;
+previous manual bindings aren't assumed to apply. Imported benchmark selections
+remain tied to their original provisional catalogue.
