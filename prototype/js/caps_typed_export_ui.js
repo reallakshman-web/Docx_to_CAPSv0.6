@@ -18,7 +18,12 @@
     originalInput.onchange=linksInput.onchange=()=>{
         originalStatus.textContent='';resetLinkAudit();refreshOriginal();
     };
-    let pending=null, generation=0;
+    let pending=null, generation=0, checkedLayout=null;
+    const publish=()=>document.dispatchEvent(new Event('caps-export-progress'));
+    window.CapsExportProgress={get:()=>pending?{
+        rows:pending.evidence.accepted.length,rejected:pending.evidence.rejected.length,
+        downloaded:!!pending.evidence.outputs,provisional:pending.evidence.provisional
+    }:null, rejectedLayout:()=>checkedLayout};
     const describeMarks=({green,yellow,magenta,unmarked})=>green+' green and '+yellow+' yellow text runs. '+
         magenta+' pink Word-to-HTML omission locations. '+
         (unmarked?unmarked+' other omissions have no separate visible location; see the Word-to-HTML audit. ':'');
@@ -27,9 +32,9 @@
         return word&&run&&word.report.revision===run.evidence.wordSha&&word.report.htmlSha256===run.evidence.htmlSha?word:null;
     };
     const remove=()=>{
-        pending=null;generation++;
+        pending=null;checkedLayout=null;generation++;
         buttons.forEach(b=>b.disabled=true);wordButton.disabled=true;originalStatus.textContent='';resetLinkAudit();refreshOriginal();
-        message.textContent='Run explicit mapping, then apply the current export profile.';
+        message.textContent='Run explicit mapping, then apply the current export profile.';publish();
     };
     const profileEditor=CapsExportProfileUI.attach(panel,remove);
     policy.onchange=()=>{profileEditor.useFile();remove();};
@@ -46,6 +51,9 @@
                 if(file.size>1048576)throw Error('Export profile exceeds the allowed size.');
                 raw=await file.text();
             }
+            const layout=JSON.parse(raw)?.profile;
+            if(attempt!==generation||preview!==CapsMappingUI.get())return;
+            if(layout&&layout!==preview.profile)checkedLayout=layout;
             const evidence=await CapsTypedExport.prepare(preview,raw);
             if(attempt!==generation||preview!==CapsMappingUI.get())return;
             pending={preview,evidence};wordButton.disabled=!matchingWord(pending);refreshOriginal();
@@ -57,6 +65,7 @@
             buttons[0].disabled=buttons[1].disabled=!evidence.accepted.length;
             buttons[2].disabled=false;
         }catch(error){if(attempt===generation)message.textContent=error.message;}
+        finally{if(attempt===generation)publish();}
     };
     function download(name,data,mime){
         const url=URL.createObjectURL(new Blob([data],{type:mime})), a=document.createElement('a');
@@ -74,6 +83,7 @@
             const name=stem+'.'+format;
             download(name,bytes,format==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8');
             run.evidence.outputs={...run.evidence.outputs,[format]:{file:name,digest,rows:run.evidence.accepted.length}};
+            publish();
             if(linkAudit){resetLinkAudit();originalStatus.textContent='Export changed. Download the original Word review again to refresh source links.';}
         }catch(error){if(run===pending)message.textContent=error.message;}
     }

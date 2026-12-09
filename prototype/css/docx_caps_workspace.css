@@ -89,7 +89,8 @@
 .caps-table-preview-scroll{inline-size:100%;min-inline-size:0}
 
 .conversion-next-card{border-inline-start:4px solid #89afff;background:var(--bg-surface);overflow-wrap:anywhere}
-#tab-docx-caps #conversion-recommended{background:#24375b;border-color:#89afff;color:#f1f5ff;font-weight:600;text-align:start}
+#tab-docx-caps #conversion-recommended,#tab-docx-caps #conversion-export-action{background:#24375b;border-color:#89afff;color:#f1f5ff;font-weight:600;text-align:start}
+.conversion-export-actions{display:flex;flex-wrap:wrap;gap:.5rem}
 .caps-source-class-values{display:flex;gap:.5rem 1rem;flex-wrap:wrap;margin:.5rem 0}
 .caps-source-class-values div{padding:.35rem .55rem;border:1px solid var(--border);border-radius:6px}
 .caps-source-class-values dt{font-size:.84rem;color:var(--text-muted)}
