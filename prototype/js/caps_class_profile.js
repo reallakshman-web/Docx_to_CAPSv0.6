@@ -16,6 +16,16 @@ const CapsClassProfile = (() => {
         return {schema:raw.schema,layout:raw.layout,classId:raw.classId,revision:raw.revision,
             authority:raw.authority,version:raw.version,caMm:raw.caMm,rating:raw.rating,caInPlaces:raw.caInPlaces};
     }
+    function metric(raw,unit){
+        if(!amount(raw)||!['mm','in'].includes(unit))return null;
+        const [whole,fraction='']=raw.split('.');
+        const scale=1000000n, digits=BigInt(whole+fraction.padEnd(6,'0'));
+        const numerator=unit==='in'?digits*254n:digits*10n;
+        if(numerator%10n!==0n)return null;
+        const mm=numerator/10n;
+        if(mm>=1000000n*scale)return null;
+        return String(mm/scale)+(mm%scale?'.'+String(mm%scale).padStart(6,'0').replace(/0+$/,''):'');
+    }
     function inches(mm,places){
         const [whole,fraction='']=mm.split('.');
         const numerator=BigInt(whole+fraction)*5n, base=10n**BigInt(fraction.length);
@@ -42,5 +52,5 @@ const CapsClassProfile = (() => {
         return mapped(value,profile.caInPlaces===null?'exact mm to inch conversion':'mm to inch conversion with decimal half-up rounding',
             {inputMm:profile.caMm,decimalPlaces:profile.caInPlaces},'in');
     }
-    return {check,resolve};
+    return {check,resolve,metric,inches};
 })();

@@ -313,10 +313,14 @@ const check=(label,pass)=>{assert.ok(pass,label);checks.push(label);};
    await p.locator('#xy-tab-caps').click();
    await p.locator('#caps-map-use-current').click();
    await p.waitForFunction(()=>document.getElementById('caps-map-table').options.length>140);
+   await p.locator('#caps-map-profile').selectOption('caps-30');
    await configure(33,8,22);
    const v=await preview();
    check('real pipe matrix yields 20 candidates and 100 explicit exclusions without DB',v.records.length===20&&v.exclusions.length===100&&
-    v.issues.length===0&&v.records.every(x=>x.disposition==='incomplete'&&x.fields.filter(f=>f.status==='mapped').length===2));
+    v.issues.length===0&&v.records.every(x=>x.disposition==='incomplete'&&
+      ['MESC number','Size 1 (DN)'].every(c=>x.fields.some(f=>f.column===c&&f.status==='mapped'))&&
+      Object.entries({'Class number':'13421T0','Rev.':'L',Rating:150,'Ca (mm)':0,'Ca (in)':0})
+        .every(([c,v])=>x.fields.some(f=>f.column===c&&f.status==='mapped'&&f.value===v))));
    if(process.env.WORD_PRESERVATION_OUTPUT)fs.writeFileSync(path.join(process.env.WORD_PRESERVATION_OUTPUT,'native-pipes-mapping.json'),JSON.stringify(v));
    const expanded=await p.evaluate(async()=>{
     const {converted,report}=WordPreservationUI.get();

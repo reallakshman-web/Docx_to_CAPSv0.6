@@ -23,7 +23,11 @@
         <h3 tabindex="-1">2. Map the tables to CAPS</h3>
         <p>Load a Word source, then choose a preset. Only fields supported by that source are filled.</p>
         <div id="conversion-map-slot"></div>
-        <p id="conversion-export-readiness" role="status"></p>
+        <section id="conversion-next-card" class="caps-source-card conversion-next-card" aria-labelledby="conversion-next-heading">
+          <h4 id="conversion-next-heading">Next step</h4>
+          <p id="conversion-export-readiness" role="status"></p>
+          <button type="button" id="conversion-recommended"></button>
+        </section>
         <button type="button" id="conversion-export-next">Continue to export</button>
       </section>
       <section id="conversion-export" class="conversion-step">
@@ -31,7 +35,7 @@
         <p>Review the eligible rows and download CSV or XLSX, then download the Word transfer review. Yellow means preserved in HTML but not fully exported to CAPS; green means traced to the exported file; pink flags Word content that did not reach HTML.</p>
         <p id="conversion-export-guide" role="status"></p>
         <section id="conversion-data-check" class="caps-source-card" aria-labelledby="conversion-data-heading" hidden>
-          <h4 id="conversion-data-heading">Data check before export</h4>
+          <h4 id="conversion-data-heading" tabindex="-1">Data check before export</h4>
           <p id="conversion-data-summary" role="status"></p>
           <ul id="conversion-data-gaps"></ul>
           <details id="conversion-data-details"><summary>See unresolved fields</summary><ul id="conversion-data-fields"></ul></details>
@@ -57,15 +61,25 @@
             if(active)slot.append(pane);
             else home.after(pane);
         }
+        if(active)$('caps-map-status').after($('conversion-next-card'));
+        else $('conversion-export-next').before($('conversion-next-card'));
         for(const entry of panes) {
             if(active){entry.wasOpen=entry.pane.open;entry.pane.open=true;}
             else entry.pane.open=entry.wasOpen;
         }
+        sync();
     });
     function go(section){
         const heading=$(section).querySelector('h3');
         heading.focus({preventScroll:true});
         heading.scrollIntoView({block:'start'});
+    }
+    function focusControl(id){
+        const el=$(id);
+        if(!el)return;
+        if(el.closest('#conversion-export'))$('conversion-export-slot').querySelector('details').open=true;
+        for(let p=el.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
+        el.focus({preventScroll:true});el.scrollIntoView({block:'center'});
     }
     function goExport(){
         $('conversion-export-slot').querySelector('details').open=true;
@@ -80,7 +94,7 @@
         const box=$('conversion-data-check'), gaps=$('conversion-data-gaps'), fields=$('conversion-data-fields');
         box.hidden=!preview;
         gaps.replaceChildren();fields.replaceChildren();
-        if(!preview)return;
+        if(!preview)return null;
         const li=(text,host)=>{const node=document.createElement('li');node.textContent=text;host.append(node);};
         const unresolved=new Map(), duplicates=new Set();
         let affected=0;
@@ -105,19 +119,75 @@
         for(const warning of preview.warnings||[])li(warning,gaps);
         for(const [column,count] of unresolved)li(column+': '+count+' rows.',fields);
         $('conversion-data-details').hidden=!unresolved.size;
+        return {classes,catalog,duplicates:duplicates.size,affected,precision:preview.records.some(r=>
+            r.fields.some(f=>f.status==='profile-precision-required'))};
     }
+    let recommendation=null;
+    const recommend=(label,action)=>{recommendation=action;$('conversion-recommended').textContent=label;};
+    $('conversion-recommended').onclick=()=>recommendation?.();
     const sync=()=>{
         $('conversion-continue').disabled=sourceReady.disabled;
         const preview=CapsMappingUI.get(),ready=!!preview;
-        renderDataCheck(preview);
-        $('conversion-export-readiness').textContent=ready?'Mapping ready for export review.':
-            'No current mapping. Convert a section first to make its rows available for export.';
+        const gaps=renderDataCheck(preview), state=CapsMappingUI.progress(), csv=$('caps-typed-csv'), audit=$('caps-typed-audit');
+        const summary=$('conversion-export-readiness');
+        if(!ready){
+            summary.textContent=state.selected?'Convert the current selection to see which rows are ready.':
+                state.source?'Pick a preset and a matching section to map.':'Load Word to find its tables and class data.';
+            if(!state.source)recommend('Go to Word file picker',()=>focusControl('caps-map-choose-word'));
+            else if(!state.selected)recommend('Choose a mapping preset',()=>{
+                const first=$('caps-matrix-presets').querySelector('button');first.focus({preventScroll:true});first.scrollIntoView({block:'center'});
+            });
+            else recommend('Review and map selection',()=>focusControl('caps-map-convert'));
+        }else{
+            const format=$('caps-word-ca-format'), explicit=$('caps-class-enabled').checked;
+            summary.textContent=preview.records.length+' mapped · '+gaps.affected+' need review before export'+
+                (preview.unclassifiedTables.length?' · '+preview.unclassifiedTables.length+' other tables outside this selection':'')+'.';
+            if(!csv.disabled)recommend('Go to CSV / XLSX downloads',()=>focusControl('caps-typed-csv'));
+            else if(gaps.classes.length){
+                const canEnterCa=state.identity&&gaps.classes.some(x=>x==='Ca (mm)'||x==='Ca (in)');
+                if(gaps.catalog.length&&!state.catalog)summary.textContent+=' Also needed: approved catalogue.';
+                if(canEnterCa&&!explicit){
+                    recommend(gaps.precision?'Set inch output precision':'Confirm corrosion allowance',()=>{
+                        if(gaps.precision){format.open=true;focusControl('caps-word-ca-places');}else focusControl('caps-word-ca');
+                    });
+                }else{
+                    recommend('Review piping class inputs',()=>focusControl(explicit?'caps-class-fields':'caps-class-enabled'));
+                }
+            }else if(gaps.catalog.length&&!state.catalog)recommend('Load approved catalogue',()=>focusControl('caps-map-db'));
+            else if(gaps.catalog.length&&state.catalog&&[...$('caps-map-bindings').querySelectorAll('select')].some(el=>
+                !el.value&&gaps.catalog.includes(el.dataset.capsColumn))){
+                recommend('Review catalogue bindings',()=>{
+                    const select=[...$('caps-map-bindings').querySelectorAll('select')].find(el=>
+                        !el.value&&gaps.catalog.includes(el.dataset.capsColumn));
+                    if(select)focusControl(select.id);
+                });
+            }else if(gaps.catalog.length||gaps.duplicates||!preview.records.length){
+                recommend('Review mapping and unresolved fields',()=>{goExport();$('conversion-data-details').open=true;focusControl('conversion-data-heading');});
+            }else if(!audit.disabled){
+                recommend('Review why rows were rejected',()=>focusControl('caps-typed-audit'));
+            }else if($('caps-policy-confirm').checked||$('caps-typed-policy').files.length){
+                recommend('Go to export check',()=>focusControl('caps-typed-prepare'));
+            }else{
+                recommend('Set up export profile',()=>{
+                    goExport();
+                    const active=$('caps-policy-draft').hidden?root.querySelector('[data-caps-export-layout="'+preview.profile+'"]'):$('caps-policy-authority');
+                    if(active)focusControl(active.id);
+                });
+            }
+        }
         $('conversion-export-guide').textContent=ready?'Create or load an approved export profile, then check rows and download.':
             'No current mapping. Go back to Step 2 and select Convert this section to CAPS.';
-        $('conversion-back-map').hidden=ready;
+        $('conversion-back-map').hidden=ready&&!gaps?.affected;
     };
     const observer=new MutationObserver(sync);
-    for(const button of [sourceReady,previewReady]) observer.observe(button,{attributes:true,attributeFilter:['disabled']});
+    for(const button of [sourceReady,previewReady,$('caps-typed-csv'),$('caps-typed-audit')])
+        observer.observe(button,{attributes:true,attributeFilter:['disabled']});
+    document.addEventListener('caps-mapping-invalidated',()=>queueMicrotask(sync));
+    $('conversion-export-slot').addEventListener('input',()=>queueMicrotask(sync));
+    $('conversion-export-slot').addEventListener('change',()=>queueMicrotask(sync));
+    $('conversion-export-slot').addEventListener('click',e=>{
+        if(e.target.closest('[data-caps-export-layout]'))queueMicrotask(sync);
+    });
     sync();
     $('conversion-continue').onclick=()=>{$('caps-map-use-current').click();go('conversion-map');};
     $('conversion-export-next').onclick=goExport;
