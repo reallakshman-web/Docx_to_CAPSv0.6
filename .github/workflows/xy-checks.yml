@@ -38,3 +38,6 @@ jobs:
       - run: node tests/caps_source_rating_browser.cjs
         env:
           XY_SITE_ROOT: .pages-site
+      - run: node tests/caps_table_preview_browser.cjs
+        env:
+          XY_SITE_ROOT: .pages-site

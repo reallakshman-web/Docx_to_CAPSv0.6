@@ -69,3 +69,21 @@
 .caps-policy-table table{width:100%;border-collapse:collapse}
 .caps-policy-table th,.caps-policy-table td{padding:.32rem .45rem;text-align:start;border-bottom:1px solid var(--border)}
 .caps-policy-table input[type=text]{max-width:5rem}
+
+.caps-table-preview{margin:.65rem 0;padding:.7rem;border:1px solid var(--border);border-radius:8px;min-width:0;max-width:100%;box-sizing:border-box}
+.caps-table-preview h4,.caps-table-preview p{margin:0 0 .5rem}
+.caps-table-preview-scroll{max-width:100%;max-height:19rem;overflow:auto}
+.caps-table-preview-scroll table{border-collapse:collapse;width:max-content;min-width:100%}
+.caps-table-preview-scroll caption{text-align:start;padding:.25rem .4rem;color:var(--text-muted)}
+.caps-table-preview-scroll th,.caps-table-preview-scroll td{border:1px solid var(--border);padding:.35rem .5rem;vertical-align:top;text-align:start;min-width:3rem;max-width:17rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.caps-table-preview-scroll th{background:var(--bg-surface)}
+.caps-table-preview-scroll small{display:block;color:var(--text-muted)}
+.caps-preview-mapped-row{background:#1a2940}
+.caps-preview-mapped-code{background:#325080;color:#fff}
+.caps-preview-unsupported{font-style:italic;color:var(--text-muted)}
+.caps-table-preview-paging{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem}
+/* Prevent fieldset intrinsic sizing (including long option labels) from
+   widening the workspace. Wide source tables scroll inside the preview. */
+#caps-map-form,#caps-map-form fieldset{min-inline-size:0;max-inline-size:100%;box-sizing:border-box}
+#caps-map-form fieldset select,#caps-map-form fieldset input{min-inline-size:0;max-inline-size:100%}
+.caps-table-preview-scroll{inline-size:100%;min-inline-size:0}

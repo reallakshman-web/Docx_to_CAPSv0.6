@@ -239,6 +239,22 @@
         <label id="caps-preset-section-label" hidden>Matching section <select id="caps-preset-section"></select></label>
         <p id="caps-preset-result" role="status"></p>
       </div>
+      <section id="caps-table-preview" class="caps-table-preview" aria-labelledby="caps-table-preview-heading" hidden>
+        <h4 id="caps-table-preview-heading">Selected Word table preview</h4>
+        <p id="caps-table-preview-summary" role="status"></p>
+        <div class="caps-table-preview-scroll" role="region" aria-label="Source table rows" tabindex="0">
+          <table>
+            <caption>Physical Word columns, numbered from 1</caption>
+            <thead id="caps-table-preview-head"></thead>
+            <tbody id="caps-table-preview-body"></tbody>
+          </table>
+        </div>
+        <div class="caps-table-preview-paging">
+          <button type="button" id="caps-table-preview-previous">Previous rows</button>
+          <button type="button" id="caps-table-preview-next">Next rows</button>
+          <button type="button" id="caps-table-preview-mapped" hidden>Go to mapped rows</button>
+        </div>
+      </section>
       <details id="caps-matrix-settings" open>
         <summary>View or edit mapping fields</summary>
         <div class="caps-map-fields">

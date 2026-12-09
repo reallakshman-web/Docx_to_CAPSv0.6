@@ -143,6 +143,12 @@ const CapsExplicit = (() => {
             return {status:'ambiguous'};
         return matches.length?{status:'mapped',...matches[0]}:{status:'unavailable'};
     }
+    function previewRows(source,table,offset,count){
+        return table.rows.slice(offset,offset+count).map(row=>sectionCells(row).map(cell=>{
+            const facts=cellFacts(source,cell,true);
+            return {text:facts?.raw??null,span:cell.colSpan};
+        }));
+    }
     function inspect(source,table){
         return table.rows.map(row=>sectionCells(row).map(cell=>({
             text:cellFacts(source,cell)?.raw??null,
@@ -430,5 +436,5 @@ const CapsExplicit = (() => {
             unclassifiedTables:base.unclassifiedTables.filter(x=>!consumed.has(x.id))};
     }
 
-    return {profiles,readSource,readDb,inspect,map,combine,validateSelections};
+    return {profiles,readSource,readDb,inspect,previewRows,map,combine,validateSelections};
 })();
