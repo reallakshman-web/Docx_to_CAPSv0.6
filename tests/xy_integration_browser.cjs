@@ -17,6 +17,40 @@ async function load(page,body,name='synthetic.docx'){
 }
 const cell=text=>`<w:tc><w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p></w:tc>`;
 const row=(...text)=>'<w:tr>'+text.map(cell).join('')+'</w:tr>';
+
+async function checkWordAuditReadability(page){
+    await page.click('#xy-tab-tables');
+    const data=await page.evaluate(async body=>{
+        const zip=new JSZip(), ns=' xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">';
+        zip.file('word/document.xml','<w:document'+ns+'<w:body>'+body+'</w:body></w:document>');
+        zip.file('word/header4.xml','<w:hdr'+ns+'<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>'+
+            '<w:r><w:instrText> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>'+
+            '<w:r><w:t>4</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:hdr>');
+        return zip.generateAsync({type:'base64'});
+    },'<w:tbl>'+row('Witness','Second')+'</w:tbl>');
+    await page.setInputFiles('#fileInput',{name:'field-audit.docx',mimeType:'application/octet-stream',buffer:Buffer.from(data,'base64')});
+    await page.click('#xy-tab-diffhtml');
+    if(!await page.locator('#word-preserve-panel').evaluate(el=>el.open))
+        await page.locator('#word-preserve-panel summary').click();
+    await page.click('#word-preserve-run');
+    await page.waitForFunction(()=>!document.getElementById('word-preserve-html').disabled);
+    const items=page.locator('#word-preserve-results > li');
+    check('Header field internals are grouped into one audit item',await items.count()===1);
+    check('Audit identifies human location, feature and outcome',await items.first().getByText('Header 4 › paragraph 1',{exact:true}).isVisible()&&
+        await items.first().getByText('Word field instructions',{exact:true}).isVisible()&&await items.first().getByText('Not converted',{exact:true}).isVisible());
+    const raw=items.first().locator('code').first();
+    check('Technical XML evidence is hidden by default',!await raw.isVisible());
+    await items.first().getByText('Technical details',{exact:true}).click();
+    check('Technical details show the original XML path',await raw.isVisible()&&(await raw.textContent()).includes('word/header4.xml'));
+    await page.fill('#word-preserve-search','instrText');
+    check('Audit search matches raw evidence',await items.count()===1&&await items.locator('code').count()===1);
+    await page.fill('#word-preserve-search','Header 4');
+    check('Audit search matches plain-language locations',await items.count()===1&&await items.locator('code').count()===4);
+    await page.setViewportSize({width:390,height:800});
+    check('Word audit stays horizontally contained at 390px',await page.locator('#word-preserve-results').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await page.setViewportSize({width:1440,height:1000});
+}
+
 async function checkY(page,browser){
         const body='<w:p><w:r><w:t>unstructured note</w:t></w:r></w:p><w:tbl>'+row('First','Second')+row('same','same')+row('031','A&amp;B')+'</w:tbl>';
         await load(page,body);
@@ -213,7 +247,7 @@ async function main(){
         });
         await page.goto('https://example.test/Word-to-Table/');
         check('Y workspace is integrated in active prototype',await page.locator('#xy-tab-diffhtml').count()===1);
-        await checkY(page,browser);
+        await checkWordAuditReadability(page); await checkY(page,browser);
         await checkX(page);
         await checkPrivateSource(page);
         await checkNative(page);

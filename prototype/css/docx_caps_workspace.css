@@ -38,3 +38,14 @@
 .word-audit-results:empty{display:none}
 .word-audit-footer{color:var(--text-muted)}
 .word-audit-paging{display:flex;gap:.35rem}
+
+.word-audit-results>li{padding:.6rem .25rem}
+.word-audit-results>li+li{border-top:1px solid var(--border)}
+.word-audit-item-heading{display:flex;align-items:baseline;gap:.35rem .65rem;flex-wrap:wrap;color:var(--text-bright)}
+.word-audit-state{font-size:.78rem;font-weight:600;padding:.1rem .45rem;border:1px solid var(--border);border-radius:6px;background:var(--bg-surface)}
+.word-audit-location,.word-audit-evidence{font-size:.83rem;color:var(--text-muted)}
+.word-audit-reason,.word-audit-excerpt{margin:.2rem 0}
+.word-audit-excerpt{white-space:pre-wrap;overflow-wrap:anywhere}
+.word-audit-frame .word-audit-evidence button,#tab-docx-caps .word-audit-evidence button{cursor:pointer;padding:.15rem .2rem;background:transparent;border:0;color:inherit;text-decoration:underline;text-underline-offset:.15em}
+.word-audit-evidence ul{padding-inline-start:1rem}
+.word-audit-evidence li{overflow-wrap:anywhere}

@@ -11,17 +11,97 @@ const WordPreservationUI = (() => {
         const anchor=document.createElement('a'), url=URL.createObjectURL(new Blob([data],{type}));
         anchor.href=url;anchor.download=name;anchor.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
     };
+
+    const statusLabel={preserved:'Preserved',changed:'Changed','not-converted':'Not converted'};
+    const kindLabel={table:'Table',row:'Table row',cell:'Table cell',paragraph:'Paragraph',text:'Text',story:'Word story',exception:'Word feature',asset:'Word resource'};
+    const layoutReason={
+        'Source occurrence missing from HTML.':'This item is missing from the converted HTML.',
+        'Duplicate output occurrence.':'This item appears more than once in the converted HTML.',
+        'HTML ownership or sibling order differs.':'The converted item moved to a different location or order.',
+        'HTML type, text or span differs.':'The converted text or structure differs from Word.'
+    };
+    const partLabel=part=>{
+        if (part==='word/document.xml') return 'Document body';
+        const match=/^word\/(header|footer)(\d*)\.xml$/i.exec(part);
+        if (match) return (match[1].toLowerCase()==='header'?'Header':'Footer')+(match[2]?' '+match[2]:'');
+        return {'word/footnotes.xml':'Footnotes','word/endnotes.xml':'Endnotes','word/comments.xml':'Comments'}[part]||'Word document resource';
+    };
+    function sourceLocation(x) {
+        const labels={tbl:'table',tr:'row',tc:'cell',p:'paragraph',footnote:'note',endnote:'note',comment:'comment'};
+        return [partLabel(x.part),...[...(x.path||'').matchAll(/\/(tbl|tr|tc|p|footnote|endnote|comment)\[(\d+)\]/g)]
+            .map(([,key,index])=>labels[key]+' '+index)].join(' › ');
+    }
+    function fieldControl(x) {
+        return x.status==='not-converted' && /\/(?:fldChar|instrText)\[\d+\]$/.test(x.path||'');
+    }
+    function humanReason(x) {
+        if (fieldControl(x)) return 'Word field instructions were not carried into HTML. Any displayed field text is audited separately.';
+        if (!x.reason) return 'Matched the source in converted HTML.';
+        if (layoutReason[x.reason]) return layoutReason[x.reason];
+        const object=/^Unsupported Word object: (\w+)\.$/.exec(x.reason)?.[1];
+        if (object) {
+            const names={drawing:'drawing or image',pict:'legacy picture',object:'embedded object',sym:'Word symbol',
+                del:'tracked deletion',ins:'tracked insertion',footnoteReference:'footnote reference',endnoteReference:'endnote reference'};
+            return 'Conversion does not support this '+(names[object]||'type of Word item')+'.';
+        }
+        return x.reason;
+    }
+    function node(tag, value, className) {
+        const element=document.createElement(tag);
+        element.textContent=value;
+        if(className) element.className=className;
+        return element;
+    }
+    const textValue=value=>value==='\t'?'Tab':value==='\n'?'Line break':
+        value && !value.trim()?'Whitespace ('+value.length+' characters)':value;
+    function renderAuditRow(group) {
+        const x=group[0];
+        const title=fieldControl(x)?'Word field instructions':kindLabel[x.kind]||(x.path?'Word item':'Word resource');
+        const li=document.createElement('li');
+        const heading=node('div','','word-audit-item-heading');
+        heading.append(node('span',statusLabel[x.status]||'Audit note','word-audit-state'),node('strong',title));
+        if (group.length>1) heading.append(node('span',group.length+' internal entries','word-audit-location'));
+        li.append(heading,node('div',sourceLocation(x),'word-audit-location'),node('div',humanReason(x),'word-audit-reason'));
+        if(x.text) li.append(node('div',(x.status==='changed'?'In Word: ':'')+textValue(x.text),'word-audit-excerpt'));
+        if(x.status==='changed' && typeof x.htmlText==='string' && x.htmlText!==x.text)
+            li.append(node('div','In HTML: '+(textValue(x.htmlText)||'(empty)'),'word-audit-excerpt'));
+        const details=node('div','','word-audit-evidence');
+        const reveal=node('button','Technical details');
+        reveal.type='button';
+        reveal.setAttribute('aria-expanded','false');
+        const evidence=document.createElement('ul');
+        evidence.hidden=true;
+        reveal.onclick=()=>{
+            evidence.hidden=!evidence.hidden;
+            reveal.setAttribute('aria-expanded',String(!evidence.hidden));
+        };
+        details.append(reveal);
+        for(const entry of group) {
+            const item=document.createElement('li');
+            item.append(node('code',entry.part+(entry.path||'')));
+            if(entry.reason) item.append(node('div',entry.reason));
+            evidence.append(item);
+        }
+        details.append(evidence);li.append(details);
+        return li;
+    }
     function refresh() {
         const q=search.value.trim().toLowerCase();
         const selected=filter.querySelector('input:checked')?.value||'all';
-        const rows=current?.report.dispositions.concat(current.report.assets).filter(x=>(selected==='all'||x.status===selected)&&
-            (!q||[x.part,x.path,x.kind,x.text,x.reason].some(v=>v?.toLowerCase().includes(q))))||[];
+        const entries=current?.report.dispositions.concat(current.report.assets).filter(x=>(selected==='all'||x.status===selected)&&
+            (!q||[x.part,x.path,x.kind,x.text,x.htmlText,x.reason,statusLabel[x.status],sourceLocation(x),humanReason(x),
+                fieldControl(x)?'Word field instructions':kindLabel[x.kind]].some(v=>typeof v==='string' && v.toLowerCase().includes(q))))||[];
+        const rows=[], fieldGroups=new Map();
+        for(const x of entries) {
+            const paragraph=x.path?.match(/^.*\/p\[\d+\](?=\/)/)?.[0];
+            if(fieldControl(x)&&paragraph) {
+                const key=x.part+paragraph;
+                if(fieldGroups.has(key)) {fieldGroups.get(key).push(x);continue;}
+                const group=[x];fieldGroups.set(key,group);rows.push(group);
+            } else rows.push([x]);
+        }
         offset=Math.min(offset,Math.max(0,Math.floor((rows.length-1)/pageSize)*pageSize));
-        result.replaceChildren(...rows.slice(offset,offset+pageSize).map(x=>{
-            const li=document.createElement('li');
-            li.textContent=x.status+' | '+x.part+(x.path||'')+' | '+(x.reason || x.kind)+(x.text?' | '+x.text:'');
-            return li;
-        }));
+        result.replaceChildren(...rows.slice(offset,offset+pageSize).map(renderAuditRow));
         result.scrollTop=0;
         $('word-preserve-range').textContent=rows.length
             ? (offset+1)+'–'+Math.min(offset+pageSize,rows.length)+' of '+rows.length : current ? 'No matching occurrences' : 'Convert a DOCX to see audit results';
@@ -72,14 +152,18 @@ const WordPreservationUI = (() => {
         const run=current;
         if (!run) return;
         actions[2].disabled=true;
-        const prior=status.textContent;
         status.textContent='Preparing the separate Word review copy…';
         try {
             const review=await run.converted.highlighted();
             if (current!==run) return;
             run.report=review.report;
             download(run.name+'-review.docx',review.bytes,'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-            status.textContent='Review copy: '+review.marked+' issues marked. '+prior;
+            const counts=review.counts;
+            const summary=counts
+                ? counts.yellow+' yellow (changed), '+counts.magenta+' magenta (not converted), '+counts.unmarked+' without a printable mark.'
+                : review.marked+' issues marked.';
+            status.textContent='Word to HTML review: '+summary+' For text that reached HTML but not CAPS, use Step 3: Export and verify.';
+            refresh();
         } catch(error) {
             if (current===run) status.textContent='Word review copy failed: '+error.message;
         } finally {if(current===run)actions[2].disabled=false;}
