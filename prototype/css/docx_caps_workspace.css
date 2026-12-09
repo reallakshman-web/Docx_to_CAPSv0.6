@@ -82,3 +82,8 @@
 .caps-preview-mapped-code{background:#325080;color:#fff}
 .caps-preview-unsupported{font-style:italic;color:var(--text-muted)}
 .caps-table-preview-paging{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem}
+/* Prevent fieldset intrinsic sizing (including long option labels) from
+   widening the workspace. Wide source tables scroll inside the preview. */
+#caps-map-form,#caps-map-form fieldset{min-inline-size:0;max-inline-size:100%;box-sizing:border-box}
+#caps-map-form fieldset select,#caps-map-form fieldset input{min-inline-size:0;max-inline-size:100%}
+.caps-table-preview-scroll{inline-size:100%;min-inline-size:0}
