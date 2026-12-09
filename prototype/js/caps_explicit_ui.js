@@ -5,9 +5,7 @@ const CapsMappingUI = (() => {
     const panel=template.content.firstElementChild.cloneNode(true);
     root.before(panel);
     panel.hidden=true;
-    for(const b of document.querySelectorAll('.xy-tab')) b.addEventListener('click',()=>{panel.hidden=b.id!=='xy-tab-caps';});
-    // Programmatic tab changes must follow the existing tab visibility, too.
-    new MutationObserver(()=>{panel.hidden=root.hidden;}).observe(root,{attributes:true,attributeFilter:['hidden']});
+    document.addEventListener('doc2table-view',e=>{panel.hidden=!['caps','docx-caps'].includes(e.detail);});
     const form=$('caps-map-form'), message=$('caps-map-status'), preview=$('caps-map-preview');
     const table=$('caps-map-table'), bindingArea=$('caps-map-bindings');
     let source=null, database=null, result=null, sourceVersion=0, dbVersion=0, liveRun=null;
@@ -31,7 +29,7 @@ const CapsMappingUI = (() => {
             let html,ledger,current=null;
             if(fromCurrent) {
                 current=WordPreservationUI.get();
-                if(!current)throw Error('Convert Word to structured HTML in Word/HTML diff first.');
+                if(!current)throw Error('Convert Word to structured HTML in Step 1 or Word/HTML diff first.');
                 html=current.converted.html;ledger=current.report;
             } else {
                 const hf=$('caps-map-html').files[0],af=$('caps-map-audit').files[0];
@@ -135,7 +133,7 @@ const CapsMappingUI = (() => {
     };
     updateLayout();
 
-    document.getElementById('fileInput').addEventListener('change',()=>{
+    document.addEventListener('word-preservation-invalidated',()=>{
         if(liveRun) {++sourceVersion;liveRun=null;sourceControls(null);}
     });
     form.onsubmit=e=>{

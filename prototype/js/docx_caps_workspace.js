@@ -1,0 +1,71 @@
+(() => {
+    'use strict';
+    const $=id=>document.getElementById(id);
+    const root=$('tab-docx-caps');
+    root.innerHTML=`
+      <header class="conversion-intro">
+        <h2>Docx to CAPS conversion</h2>
+        <p>Review what Word contributed, map the fields explicitly, then export CAPS and its audit.</p>
+        <button type="button" id="conversion-open">Choose Word document</button>
+        <nav aria-label="Conversion steps" class="conversion-steps">
+          <a href="#conversion-source">1. Review Word</a>
+          <a href="#conversion-map">2. Map to CAPS</a>
+          <a href="#conversion-export">3. Export and verify</a>
+        </nav>
+      </header>
+      <section id="conversion-source" class="conversion-step">
+        <h3 tabindex="-1">1. Review the Word conversion</h3>
+        <p>Check the audit for content that could not be converted before mapping its tables.</p>
+        <div id="conversion-source-slot"></div>
+        <button type="button" id="conversion-continue" disabled>Use this conversion for CAPS mapping</button>
+      </section>
+      <section id="conversion-map" class="conversion-step">
+        <h3 tabindex="-1">2. Map the tables to CAPS</h3>
+        <p>Select the table layout and fields. Confirm class values rather than copying assumptions from another workbook.</p>
+        <div id="conversion-map-slot"></div>
+        <button type="button" id="conversion-export-next" disabled>Continue to export</button>
+      </section>
+      <section id="conversion-export" class="conversion-step">
+        <h3 tabindex="-1">3. Export and verify</h3>
+        <p>Review the eligible rows and export the workbook, the audit, or a highlighted Word copy. A provisional export is not production data.</p>
+        <div id="conversion-export-slot"></div>
+      </section>`;
+    const panes=[
+        ['conversion-source-slot',$('word-preserve-panel')],
+        ['conversion-map-slot',$('caps-explicit-panel')],
+        ['conversion-export-slot',$('caps-typed-prepare').closest('details')],
+    ].map(([slot,pane])=>{
+        const home=document.createComment('Legacy location of shared conversion panel');
+        pane.before(home);
+        return {slot:$(slot),pane,home,wasOpen:false};
+    });
+    let mounted=false;
+    document.addEventListener('doc2table-view',({detail})=>{
+        const active=detail==='docx-caps';
+        if(active===mounted)return;
+        mounted=active;
+        for(const {slot,pane,home} of panes) {
+            if(active)slot.append(pane);
+            else home.after(pane);
+        }
+        for(const entry of panes) {
+            if(active){entry.wasOpen=entry.pane.open;entry.pane.open=true;}
+            else entry.pane.open=entry.wasOpen;
+        }
+    });
+    const go=section=>$(section).querySelector('h3').focus();
+    $('conversion-open').onclick=()=>$('fileInput').click();
+    const sourceReady=$('word-preserve-html'), previewReady=$('caps-map-evidence');
+    const sync=()=>{
+        $('conversion-continue').disabled=sourceReady.disabled;
+        $('conversion-export-next').disabled=previewReady.disabled;
+    };
+    const observer=new MutationObserver(sync);
+    for(const button of [sourceReady,previewReady]) observer.observe(button,{attributes:true,attributeFilter:['disabled']});
+    sync();
+    $('conversion-continue').onclick=()=>{$('caps-map-use-current').click();go('conversion-map');};
+    $('conversion-export-next').onclick=()=>go('conversion-export');
+    for(const link of root.querySelectorAll('.conversion-steps a'))link.addEventListener('click',e=>{
+        e.preventDefault();go(link.getAttribute('href').slice(1));
+    });
+})();
