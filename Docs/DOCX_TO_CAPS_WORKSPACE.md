@@ -33,3 +33,11 @@ The CAPS layout starts at **30 columns**. An explicit 28-column selection, appro
 **Continue to export** opens Step 3 even when there is no current mapping, and explains the required next action. With a current mapping, choose an approved export profile, **Check exportable rows**, then **Download mapped CSV**. If none pass, download the audit to see why.
 
 If you do not have an export profile yet, choose **30-column export preset** or **28-column export preset** in Step 3. Enter the responsible person or team and a policy revision, review or edit the types, units, and explicit blank rules, and confirm your approval. Then check rows and download. Save the profile JSON for reuse; a preset alone is not an approval, and benchmark policies and output remain provisional.
+
+### Source class rating and pre-export checks
+
+CAPS-30 uses a unique numeric ASME rating from a preserved Word piping-class header with a class ID and revision. A different enabled class/revision cannot inherit it, conflicting headers remain unresolved, and explicit overrides stay visible in the audit. No design-pressure or component rating is used as the class rating. Step 3 shows unresolved class and catalogue fields before checking the export policy.
+
+Original Word review distinguishes direct fields and exact point bounds from values derived from a range. Range endpoints and interior points are auditable against their original min/max values; those range-derived fields are not painted green. Download the original source-link audit to inspect the distinction.
+
+Native assembly figures can be audited as component uses when the title, branch note, quantities, and literal MESC cells are present. An assembly use is not a standalone CAPS component row without an approved exact catalog match. The local coverage script distinguishes missing source codes, missing context and explicitly unmatched reference alternatives; it does not promote provisional catalog values.

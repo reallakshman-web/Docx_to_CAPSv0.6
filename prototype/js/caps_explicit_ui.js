@@ -73,6 +73,7 @@ const CapsMappingUI = (() => {
                 ? (current?current.name+'.docx: ':'')+candidate.tables.length+' tables ready. Choose a preset below.'
                 : 'No preserved tables were found. Review the Word audit or choose another document.';
             message.textContent='';
+            updateLayout();
             if(activePreset)suggest(...activePreset);
         } catch(e){if(token===sourceVersion)sourceState.textContent=e.message;}
         finally{if(loadingWord===token)loadingWord=0;}
@@ -133,6 +134,12 @@ const CapsMappingUI = (() => {
         classFields.disabled=!$('caps-class-enabled').checked;
         classFields.hidden=classFields.disabled;
         $('caps-class-format').hidden=value('profile')!=='caps-30';
+        const detected=source?.classRating, note=$('caps-class-source-rating');
+        if(value('profile')!=='caps-30'||!detected){note.textContent='';return;}
+        note.textContent=detected.status==='mapped'
+            ? 'Word states Class '+detected.rating+' for piping class '+detected.classId+' (revision '+detected.classRevision+'). Used when the active class matches and no rating override is entered.'
+            : detected.status==='ambiguous'?'Word has ambiguous class rating data. Enter an explicit rating if needed.'
+            : 'No explicit class rating found in Word. Enter a rating if required.';
     }
     const value=n=>named(n).value;
     const presetHost=$('caps-matrix-presets'),presetHelp=$('caps-matrix-preset-help');
