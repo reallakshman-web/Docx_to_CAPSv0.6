@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="css/xy_audit.css">
   <link rel="stylesheet" href="css/xy_caps.css">
   <link rel="stylesheet" href="css/theme.css">
+  <link rel="stylesheet" href="css/docx_caps_workspace.css">
 </head>
 <body>
 
@@ -166,11 +167,27 @@
         <button type="button" id="word-preserve-audit" disabled>Download full audit JSON</button>
         <button type="button" id="word-preserve-docx" disabled>Download highlighted Word copy</button>
         <p>In the review copy, pink marks content not converted and yellow marks changed content. The source stays unchanged.</p>
-        <label>Audit status <select id="word-preserve-filter"><option value="all">All</option><option value="not-converted">Not converted</option><option value="changed">Changed</option><option value="preserved">Preserved</option></select></label>
-        <label>Search audit <input type="search" id="word-preserve-search"></label>
-        <p><button type="button" id="word-preserve-prev" disabled>Previous</button>
-        <button type="button" id="word-preserve-next" disabled>Next</button> <span id="word-preserve-range" aria-live="polite"></span></p>
-        <ol id="word-preserve-results" style="overflow-wrap:anywhere"></ol>
+        <section class="word-audit-frame" aria-labelledby="word-audit-heading">
+          <h4 id="word-audit-heading">Audit status</h4>
+          <div class="word-audit-controls">
+            <fieldset id="word-preserve-filter" class="word-audit-filters">
+              <legend class="word-audit-visually-hidden">Filter audit by status</legend>
+              <label><input type="radio" name="word-audit-status" value="all" checked><span>All</span></label>
+              <label><input type="radio" name="word-audit-status" value="not-converted"><span>Not converted</span></label>
+              <label><input type="radio" name="word-audit-status" value="changed"><span>Changed</span></label>
+              <label><input type="radio" name="word-audit-status" value="preserved"><span>Preserved</span></label>
+            </fieldset>
+            <label class="word-audit-search">Search audit <input type="search" id="word-preserve-search" placeholder="Text, reason or source path"></label>
+          </div>
+          <ol id="word-preserve-results" class="word-audit-results" aria-label="Audit results" tabindex="0"></ol>
+          <div class="word-audit-footer">
+            <span id="word-preserve-range" role="status" aria-live="polite"></span>
+            <div class="word-audit-paging" role="group" aria-label="Audit pagination">
+              <button type="button" id="word-preserve-prev" aria-controls="word-preserve-results" disabled>Previous</button>
+              <button type="button" id="word-preserve-next" aria-controls="word-preserve-results" disabled>Next</button>
+            </div>
+          </div>
+        </section>
     </details>
 
 </template>
@@ -280,5 +297,6 @@
 </template>
 <script src="js/caps_typed_export.js"></script>
 <script src="js/caps_typed_export_ui.js"></script>
+<script src="js/docx_caps_workspace.js"></script>
 </body>
 </html>

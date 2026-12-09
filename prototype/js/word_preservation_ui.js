@@ -13,7 +13,8 @@ const WordPreservationUI = (() => {
     };
     function refresh() {
         const q=search.value.trim().toLowerCase();
-        const rows=current?.report.dispositions.concat(current.report.assets).filter(x=>(filter.value==='all'||x.status===filter.value)&&
+        const selected=filter.querySelector('input:checked')?.value||'all';
+        const rows=current?.report.dispositions.concat(current.report.assets).filter(x=>(selected==='all'||x.status===selected)&&
             (!q||[x.part,x.path,x.kind,x.text,x.reason].some(v=>v?.toLowerCase().includes(q))))||[];
         offset=Math.min(offset,Math.max(0,Math.floor((rows.length-1)/pageSize)*pageSize));
         result.replaceChildren(...rows.slice(offset,offset+pageSize).map(x=>{
@@ -21,8 +22,9 @@ const WordPreservationUI = (() => {
             li.textContent=x.status+' | '+x.part+(x.path||'')+' | '+(x.reason || x.kind)+(x.text?' | '+x.text:'');
             return li;
         }));
+        result.scrollTop=0;
         $('word-preserve-range').textContent=rows.length
-            ? (offset+1)+'–'+Math.min(offset+pageSize,rows.length)+' of '+rows.length : 'No matching occurrences';
+            ? (offset+1)+'–'+Math.min(offset+pageSize,rows.length)+' of '+rows.length : current ? 'No matching occurrences' : 'Convert a DOCX to see audit results';
         $('word-preserve-prev').disabled=!offset;
         $('word-preserve-next').disabled=offset+pageSize>=rows.length;
     }
@@ -30,6 +32,7 @@ const WordPreservationUI = (() => {
         ++version; current=null;offset=0;button.disabled=false;
         actions.forEach(x=>x.disabled=true);refresh();
         status.textContent='Choose a DOCX, then convert its structure.';
+        document.dispatchEvent(new Event('word-preservation-invalidated'));
     }
     fileInput.addEventListener('change',()=>{selectedFile=fileInput.files[0];invalidate();});
     document.body.addEventListener('drop',e=>{
@@ -56,7 +59,9 @@ const WordPreservationUI = (() => {
             status.textContent=(counts.preserved||0)+' preserved occurrences · '+(counts.changed||0)+
                 ' changed · '+excluded+' not converted (including resources) · '+report.extras.length+' unexpected HTML IDs';
             actions.forEach(x=>x.disabled=false);
-            filter.value=excluded?'not-converted':counts.changed?'changed':'all';refresh();
+            const suggested=excluded?'not-converted':counts.changed?'changed':'all';
+            filter.querySelector('input[value="'+suggested+'"]').checked=true;
+            refresh();
         } catch (error) {
             if (token===version) status.textContent='Conversion failed: '+error.message;
         } finally {if (token===version) button.disabled=false;}
@@ -79,7 +84,8 @@ const WordPreservationUI = (() => {
             if (current===run) status.textContent='Word review copy failed: '+error.message;
         } finally {if(current===run)actions[2].disabled=false;}
     };
-    for (const e of [filter,search]) e.addEventListener('input',()=>{offset=0;refresh();});
+    filter.addEventListener('change',()=>{offset=0;refresh();});
+    search.addEventListener('input',()=>{offset=0;refresh();});
     $('word-preserve-prev').onclick=()=>{offset-=pageSize;refresh();};
     $('word-preserve-next').onclick=()=>{offset+=pageSize;refresh();};
     invalidate();

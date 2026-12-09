@@ -17,23 +17,51 @@ const check=(label,pass)=>{assert.ok(pass,label);checks.push(label);};
     contentType:f.endsWith('.js')?'application/javascript':f.endsWith('.css')?'text/css':'text/html'}):r.fulfill({status:404});
   });
   await p.goto('http://localhost/Word-to-Table/');
+  await p.getByRole('button',{name:'Docx to CAPS conversion'}).click();
+  check('conversion workspace presents source, mapping and export in one place',
+    await p.locator('#conversion-source #word-preserve-panel[open]').isVisible()&&
+    await p.locator('#conversion-map #caps-explicit-panel[open]').isVisible()&&
+    await p.locator('#conversion-export #caps-typed-prepare').isVisible()&&
+    await p.locator('#conversion-continue').isDisabled()&&await p.locator('#conversion-export-next').isDisabled());
   const fixture=await p.evaluate(async ()=>{
    const zip=new JSZip();
    const cell=t=>'<w:tc><w:p><w:r><w:t>'+t+'</w:t></w:r></w:p></w:tc>';
    const row=(...t)=>'<w:tr>'+t.map(cell).join('')+'</w:tr>';
-   zip.file('word/document.xml','<w:document xmlns:w="'+XYInventory.W+'"><w:body><w:tbl>'+
+   const auditParagraphs=Array.from({length:65},(_,i)=>'<w:p><w:r><w:t>Audit evidence '+i+'</w:t></w:r></w:p>').join('');
+   zip.file('word/document.xml','<w:document xmlns:w="'+XYInventory.W+'"><w:body>'+auditParagraphs+'<w:tbl>'+
     row('Pipes','Group','DN')+row('Name','MESC','25','40')+
     row('Pipe','0123456','031','-')+row('Pipe','7654321','','071')+row('Pipe','7654321','-','071')+
     '</w:tbl></w:body></w:document>');
    return zip.generateAsync({type:'base64'});
   });
   await p.locator('#fileInput').setInputFiles({name:'matrix.docx',mimeType:'application/octet-stream',buffer:Buffer.from(fixture,'base64')});
-  await p.locator('#xy-tab-diffhtml').click();await p.locator('#word-preserve-panel summary').click();
   await p.locator('#word-preserve-run').click();
   await p.waitForFunction(()=>!document.getElementById('word-preserve-html').disabled);
-  await p.locator('#xy-tab-caps').click();await p.locator('#caps-explicit-panel > summary').click();
-  await p.locator('#caps-map-use-current').click();
+  const frame=p.getByRole('region',{name:'Audit status',exact:true});
+  check('audit frame keeps four visible status choices',await frame.getByRole('radio').count()===4);
+  await frame.getByText('All',{exact:true}).click();
+  check('All is selected by its visible label',await frame.getByRole('radio',{name:'All',exact:true}).isChecked());
+  const firstRange=await frame.getByRole('status').textContent();
+  check('first audit page has a result range: '+firstRange,/^1\D50 of /.test(firstRange));
+  await frame.getByRole('button',{name:'Next',exact:true}).click();
+  check('Next advances audit results',/^51\D/.test(await frame.getByRole('status').textContent()));
+  await frame.getByRole('button',{name:'Previous',exact:true}).click();
+  check('Previous returns to the first page',/^1\D50 of /.test(await frame.getByRole('status').textContent()));
+  await frame.getByRole('searchbox').fill('value not in this document');
+  check('search resets paging and shows an honest empty state',
+    await frame.getByRole('status').textContent()==='No matching occurrences'&&await frame.getByRole('button',{name:'Next',exact:true}).isDisabled());
+  await frame.getByRole('searchbox').fill('');
+  await p.locator('#conversion-continue').click();
   await p.waitForFunction(()=>document.getElementById('caps-map-table').options.length>1);
+  check('source handoff keeps a single live mapping panel and focuses the mapping step',
+    await p.locator('#conversion-map h3').evaluate(n=>n===document.activeElement)&&await p.locator('#caps-map-form').count()===1);
+  await p.locator('#xy-tab-caps').click();await p.locator('#caps-explicit-panel > summary').click();
+  check('legacy CAPS reuses the loaded source and same form',
+    await p.locator('#caps-map-table').evaluate(n=>n.options.length>1)&&await p.locator('#caps-map-form').isVisible());
+  await p.locator('#xy-tab-diffhtml').click();
+  await p.locator('#word-preserve-panel summary').click();
+  check('legacy Word/HTML diff can still open its source panel',await p.locator('#word-preserve-run').isVisible());
+  await p.locator('#xy-tab-docx-caps').click();
   async function configure(table,last,lastCol,profile='caps-30'){
    await p.locator('#caps-map-table').selectOption({index:table});
    await p.locator('#caps-map-profile').selectOption(profile);
@@ -49,6 +77,10 @@ const check=(label,pass)=>{assert.ok(pass,label);checks.push(label);};
   await configure(1,5,4);
   let v=await preview();
   check('matrix emits ordered 30-field preview, not a CAPS file',v.columns.length===30&&v.records.length===3);
+  await p.locator('#conversion-export-next').click();
+  check('mapping evidence unlocks navigation, not the workbook download',
+    await p.locator('#conversion-export h3').evaluate(n=>n===document.activeElement)&&await p.locator('#caps-typed-xlsx').isDisabled());
+  await p.locator('#xy-tab-caps').click();
   check('leading zeros preserved in both matrix inputs and output',
       v.records[0].mesc==='0123456031'&&v.records[0].source[1].raw==='031');
   check('blank is unresolved; explicit marker excluded',v.issues.length===1&&v.exclusions.length===2);
