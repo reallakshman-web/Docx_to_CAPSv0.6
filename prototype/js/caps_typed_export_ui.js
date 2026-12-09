@@ -7,12 +7,16 @@
     const buttons=['caps-typed-csv','caps-typed-xlsx','caps-typed-audit'].map($);
     const wordButton=$('caps-typed-word-review'), originalButton=$('caps-typed-original-review');
     const originalInput=$('caps-original-docx'), linksInput=$('caps-original-links'), originalStatus=$('caps-original-status');
-    let linking=false;
+    const linkAuditButton=$('caps-typed-original-link-audit');
+    let linking=false, linkAudit=null;
+    function resetLinkAudit(){
+        linkAudit=null;linkAuditButton.disabled=true;
+    }
     function refreshOriginal(){
         originalButton.disabled=linking||!pending||!originalInput.files[0]||!linksInput.files[0];
     }
     originalInput.onchange=linksInput.onchange=()=>{
-        originalStatus.textContent='';refreshOriginal();
+        originalStatus.textContent='';resetLinkAudit();refreshOriginal();
     };
     let pending=null, generation=0;
     const describeMarks=({green,yellow,magenta,unmarked})=>green+' green and '+yellow+' yellow text runs. '+
@@ -24,7 +28,7 @@
     };
     const remove=()=>{
         pending=null;generation++;
-        buttons.forEach(b=>b.disabled=true);wordButton.disabled=true;originalStatus.textContent='';refreshOriginal();
+        buttons.forEach(b=>b.disabled=true);wordButton.disabled=true;originalStatus.textContent='';resetLinkAudit();refreshOriginal();
         message.textContent='Run explicit mapping, then apply the current export profile.';
     };
     const profileEditor=CapsExportProfileUI.attach(panel,remove);
@@ -70,6 +74,7 @@
             const name=stem+'.'+format;
             download(name,bytes,format==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8');
             run.evidence.outputs={...run.evidence.outputs,[format]:{file:name,digest,rows:run.evidence.accepted.length}};
+            if(linkAudit){resetLinkAudit();originalStatus.textContent='Export changed. Download the original Word review again to refresh source links.';}
         }catch(error){if(run===pending)message.textContent=error.message;}
     }
     originalButton.onclick=async()=>{
@@ -78,7 +83,7 @@
         const outputs=run.evidence.outputs;
         const current=()=>run===pending&&run.preview===CapsMappingUI.get()&&run.evidence.outputs===outputs&&
             originalInput.files[0]===original&&linksInput.files[0]===links;
-        linking=true;refreshOriginal();originalStatus.textContent='Checking the original Word file and source links.';
+        linking=true;resetLinkAudit();refreshOriginal();originalStatus.textContent='Checking the original Word file and source links.';
         try{
             if(!/\.docx$/i.test(original.name)||original.size>32*1024*1024||links.size>8*1024*1024)
                 throw Error('Select a DOCX up to 32 MiB and its JSON source links up to 8 MiB.');
@@ -91,11 +96,23 @@
             const name=original.name.replace(/\.docx$/i,'');
             download(name+(run.evidence.provisional?'-provisional':'')+'-CAPS-original-review.docx',result.bytes,
                 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+            const count=transfer.linkBreakdown;
             originalStatus.textContent='Original review: '+describeMarks(result.counts)+
-                (outputs?transfer.unlinked+' exported field occurrences have no original link.':'Download CSV or XLSX first to mark exported values green.');
+                (outputs?count.direct+' direct, '+count.point+' exact point-range, '+(count.rangeEndpoint+count.rangeInterior)+
+                    ' interval-derived (not marked green), '+count.unlinked+' untraced Word-backed fields.':
+                    'Download CSV or XLSX first to mark exported values green.');
+            if(outputs){
+                linkAudit={schema:'caps-original-link-audit/v1',outputs,originalWordSha:report.revision,
+                    originalHtmlSha:report.htmlSha256,workingWordSha:run.evidence.wordSha,workingHtmlSha:run.evidence.htmlSha,
+                    provisional:run.evidence.provisional,counts:count,directSources:transfer.exported,derived:transfer.derivedGroups,unresolved:transfer.unresolved};
+                linkAuditButton.disabled=false;
+            }
         }catch(error){if(current())originalStatus.textContent=error.message;}
         finally{if(!current()&&run===pending&&!originalStatus.textContent)originalStatus.textContent='Inputs changed; run the original review again.';
             linking=false;refreshOriginal();}
+    };
+    linkAuditButton.onclick=()=>{
+        if(linkAudit)download('CAPS-original-source-link-audit.json',JSON.stringify(linkAudit,null,2),'application/json');
     };
     wordButton.onclick=async()=>{
         const run=pending, word=matchingWord(run);

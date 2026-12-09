@@ -213,6 +213,7 @@
       <label><input type="checkbox" id="caps-class-enabled"> Apply explicit class values</label>
       <label>Load saved class profile <input type="file" id="caps-class-import" accept=".json"></label>
       <p id="caps-class-memory-status" role="status"></p>
+      <p id="caps-class-source-rating" role="status"></p>
       <button type="button" id="caps-class-forget" hidden>Clear remembered class values</button>
       <fieldset id="caps-class-fields" disabled hidden><legend>Class inputs</legend>
         <label>Class <input name="classId"></label>
@@ -220,7 +221,7 @@
         <label>Authority <input name="classAuthority"></label>
         <label>Profile version <input name="classVersion"></label>
         <label>Corrosion allowance (mm) <input name="classCa" inputmode="decimal" size="8"></label>
-        <label>Rating <input name="ratingValue" size="12"></label>
+        <label>Rating override (optional) <input name="ratingValue" size="12"></label>
         <details id="caps-class-format"><summary>CAPS-30 inch output formatting</summary>
           <label>Converted Ca (in) decimal places (half-up) <input name="classCaPlaces" type="number" min="0" max="6" step="1" style="width:5em"></label>
           <small>Leave blank for exact conversions only. No rounding is assumed.</small>
@@ -339,6 +340,7 @@
       <label>Original Word document <input type="file" id="caps-original-docx" accept=".docx"></label>
       <label>Source links <input type="file" id="caps-original-links" accept=".json"></label>
       <button type="button" id="caps-typed-original-review" disabled>Download highlighted original DOCX</button>
+      <button type="button" id="caps-typed-original-link-audit" disabled>Download original source-link audit</button>
       <p id="caps-original-status" role="status"></p>
     </details>
   </details>

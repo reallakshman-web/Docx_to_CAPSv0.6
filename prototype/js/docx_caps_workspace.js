@@ -30,6 +30,12 @@
         <h3 tabindex="-1">3. Export and verify</h3>
         <p>Review the eligible rows and download CSV or XLSX, then download the Word transfer review. Yellow means preserved in HTML but not fully exported to CAPS; green means traced to the exported file; pink flags Word content that did not reach HTML.</p>
         <p id="conversion-export-guide" role="status"></p>
+        <section id="conversion-data-check" class="caps-source-card" aria-labelledby="conversion-data-heading" hidden>
+          <h4 id="conversion-data-heading">Data check before export</h4>
+          <p id="conversion-data-summary" role="status"></p>
+          <ul id="conversion-data-gaps"></ul>
+          <details id="conversion-data-details"><summary>See unresolved fields</summary><ul id="conversion-data-fields"></ul></details>
+        </section>
         <button type="button" id="conversion-back-map" hidden>Back to mapping</button>
         <div id="conversion-export-slot"></div>
       </section>`;
@@ -68,9 +74,42 @@
     }
     $('conversion-open').onclick=()=>$('fileInput').click();
     const sourceReady=$('word-preserve-html'), previewReady=$('caps-map-evidence');
+    const classFields=new Set(['Class number','Rev.','Ca (mm)','Ca (in)','Rating']);
+    const known=new Set(['mapped','explicit-db-null','explicit-source-null']);
+    function renderDataCheck(preview){
+        const box=$('conversion-data-check'), gaps=$('conversion-data-gaps'), fields=$('conversion-data-fields');
+        box.hidden=!preview;
+        gaps.replaceChildren();fields.replaceChildren();
+        if(!preview)return;
+        const li=(text,host)=>{const node=document.createElement('li');node.textContent=text;host.append(node);};
+        const unresolved=new Map(), duplicates=new Set();
+        let affected=0;
+        for(const row of preview.records){
+            const missing=row.fields.filter(field=>!known.has(field.status));
+            if(missing.length||row.disposition==='duplicate-source-key')affected++;
+            if(row.disposition==='duplicate-source-key')duplicates.add(row);
+            for(const f of missing)unresolved.set(f.column,(unresolved.get(f.column)||0)+1);
+        }
+        const classes=[...unresolved.keys()].filter(x=>classFields.has(x)), catalog=[...unresolved.keys()].filter(x=>!classFields.has(x));
+        const summary=$('conversion-data-summary');
+        summary.textContent=preview.records.length
+            ? preview.records.length+' mapped candidate rows; '+affected+' have unresolved data or duplicate keys before export rules are applied.'
+            : 'No CSV rows mapped in this selection. Check source issues or assembly uses below.';
+        if(classes.length)li('Check Piping class profile: '+classes.join(', '),gaps);
+        if(catalog.length)li(preview.db
+            ? 'Review catalog bindings, missing values, or nonunique catalog keys for '+catalog.length+' fields.'
+            : 'No catalog is loaded. Load and bind a catalog for '+catalog.length+' unresolved component fields.',gaps);
+        if(duplicates.size)li(duplicates.size+' rows carry a duplicate source key.',gaps);
+        if(preview.issues.length)li(preview.issues.length+' source issues need review.',gaps);
+        if(preview.unclassifiedTables.length)li(preview.unclassifiedTables.length+' source tables are outside this mapping.',gaps);
+        for(const warning of preview.warnings||[])li(warning,gaps);
+        for(const [column,count] of unresolved)li(column+': '+count+' rows.',fields);
+        $('conversion-data-details').hidden=!unresolved.size;
+    }
     const sync=()=>{
         $('conversion-continue').disabled=sourceReady.disabled;
-        const ready=!!CapsMappingUI.get();
+        const preview=CapsMappingUI.get(),ready=!!preview;
+        renderDataCheck(preview);
         $('conversion-export-readiness').textContent=ready?'Mapping ready for export review.':
             'No current mapping. Convert a section first to make its rows available for export.';
         $('conversion-export-guide').textContent=ready?'Create or load an approved export profile, then check rows and download.':

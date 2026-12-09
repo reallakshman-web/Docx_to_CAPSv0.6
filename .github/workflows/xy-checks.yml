@@ -20,6 +20,7 @@ jobs:
       - run: node tests/xy_compare_test.cjs
       - run: node tests/xy_reference_test.cjs
       - run: node tests/xy_caps_export_test.cjs
+      - run: node tests/caps_exact_original_link.cjs
       - run: python -m unittest discover -s tests -p test_pages_bundle.py
       - run: python scripts/build_pages.py --output .pages-site
       - run: node tests/caps_explicit_browser.cjs
@@ -32,5 +33,8 @@ jobs:
         env:
           XY_SITE_ROOT: .pages-site
       - run: node tests/caps_matrix_presets_browser.cjs
+        env:
+          XY_SITE_ROOT: .pages-site
+      - run: node tests/caps_source_rating_browser.cjs
         env:
           XY_SITE_ROOT: .pages-site

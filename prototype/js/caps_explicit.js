@@ -40,7 +40,9 @@ const CapsExplicit = (() => {
             const first=rows.length?sectionCells(rows[0])[0]:null;
             return {table,rows,id:id(table),number:i+1,part:source.part,path:source.path,title:first?cellText(first):''};
         }).filter(Boolean);
-        return {tables,ledger,revision:report.revision,htmlSha256:report.htmlSha256};
+        const source={tables,ledger,revision:report.revision,htmlSha256:report.htmlSha256};
+        source.classRating=readClassRating(source);
+        return source;
     }
     async function readDb(raw) {
         if(raw.length>32*1024*1024)throw Error('DB snapshot exceeds the import limit.');
@@ -101,6 +103,46 @@ const CapsExplicit = (() => {
             row.hasAttribute('data-grid-after')||cell.querySelector('table, [data-kind="story"]'))return null;
         return {id:fact.id,part:fact.part,path:fact.path,raw:cellText(cell)};
     }
+    function readClassRating(source){
+        const label={
+            classId:/^(?:piping class(?: no| number)?|class no|class number)$/i,
+            classRevision:/^(?:revision letter|revision|rev)$/i,
+            rating:/^(?:asme rating|piping class rating|class pressure rating)$/i
+        };
+        const matches=[], scopes=new Set(), normalize=s=>s.trim().replace(/\s+/g,' ').replace(/[.:]+$/,'');
+        let unresolved=false;
+        for(const table of source.tables){
+            if(!/^word\/(?:document|header\d*)\.xml$/i.test(table.part))continue;
+            const meta={classId:[],classRevision:[],rating:[]};
+            for(const row of table.rows){
+                const cells=sectionCells(row);
+                for(let k=0;k<cells.length-1;k++){
+                    const key=cellFacts(source,cells[k],true);
+                    if(!key?.raw)continue;
+                    for(const [field,phrase] of Object.entries(label))if(phrase.test(normalize(key.raw))){
+                        const value=cellFacts(source,cells[k+1],true);
+                        if(value?.raw.trim())meta[field].push({label:key,value});
+                    }
+                }
+            }
+            // Component or flange ratings are not piping-class evidence.
+            if(!meta.classId.length||!meta.classRevision.length)continue;
+            for(const id of meta.classId)for(const rev of meta.classRevision)
+                scopes.add(JSON.stringify([id.value.raw.trim(),rev.value.raw.trim()]));
+            if(!meta.rating.length)continue;
+            if(Object.values(meta).some(values=>new Set(values.map(x=>x.value.raw.trim())).size!==1)) {
+                unresolved=true;continue;
+            }
+            const raw=meta.rating[0].value.raw.trim(), number=/^(?:Class\s+)?([1-9]\d{0,5})$/i.exec(raw);
+            if(!number){unresolved=true;continue;}
+            matches.push({classId:meta.classId[0].value.raw.trim(),classRevision:meta.classRevision[0].value.raw.trim(),
+                rating:Number(number[1]),tableId:table.id,source:meta.rating[0].value,
+                context:[meta.classId[0],meta.classRevision[0],meta.rating[0]]});
+        }
+        if(unresolved||scopes.size>1||new Set(matches.map(x=>JSON.stringify([x.classId,x.classRevision,x.rating]))).size>1)
+            return {status:'ambiguous'};
+        return matches.length?{status:'mapped',...matches[0]}:{status:'unavailable'};
+    }
     function inspect(source,table){
         return table.rows.map(row=>sectionCells(row).map(cell=>({
             text:cellFacts(source,cell)?.raw??null,
@@ -112,6 +154,11 @@ const CapsExplicit = (() => {
         if(!columns)throw Error('Select a CAPS layout.');
         const classProfile=plan.classProfile?CapsClassProfile.check(plan.classProfile):null;
         if(classProfile&&classProfile.layout!==plan.profile)throw Error('Class profile uses a different CAPS layout.');
+        const sourceRating=source.classRating?.status==='mapped'?source.classRating:null;
+        const matchingRatingScope=sourceRating&&(!classProfile||
+            classProfile.classId===sourceRating.classId&&classProfile.revision===sourceRating.classRevision);
+        const useSourceRating=matchingRatingScope&&classProfile?.rating==null;
+
         const catalogMismatch=db?.schema==='caps-db/v2'&&(!classProfile||db.classId!==classProfile.classId||db.revision!==classProfile.revision);
         const provisionalMismatch=db?.basis==='benchmark-provisional'&&db.sourceSha!==source.revision;
         const invalidCatalog=catalogMismatch||provisionalMismatch;
@@ -276,7 +323,9 @@ const CapsExplicit = (() => {
                     evidence:{...candidate.assemblyUses[0].catalog,records:candidate.assemblyUses[0].catalogRecords}};
                 if(column==='Size 1 (DN)')return candidate.dn===null?notApplicable():explicit(candidate.dn,'integer',
                     mode==='range'?'configured run series within explicit inclusive bounds':mode==='thermowell'?'explicit DN in thermowell title':'explicit run or DN header',candidate.witnesses.run,'DN');
-                if(db?.basis==='benchmark-provisional'&&(
+                // Layout semantics establish non-applicability. Preserve an explicit
+                // ordinary catalog mapping when one was supplied for the column.
+                if((db?.basis==='benchmark-provisional'||!candidate.assemblyDerived&&!bindings[column])&&(
                     (column==='Size 2 (DN)'&&candidate.kind!=='pair')||
                     (['Pipe dia (DN)','Number of bolts','Bolt length (mm)','Bolt dia (in)'].includes(column)&&candidate.kind!=='bolt')))
                     return notApplicable();
@@ -285,6 +334,12 @@ const CapsExplicit = (() => {
                 if(column==='Number of bolts'&&candidate.boltCount!==null)return explicit(candidate.boltCount,'integer','explicit bolt count',[candidate.witnesses.boltCount]);
                 if(column==='Bolt length (mm)'&&candidate.boltLength!==null)return explicit(candidate.boltLength,'integer','explicit metric bolt length',[candidate.witnesses.boltLength],'mm');
                 if(column==='Bolt dia (in)'&&candidate.boltDiameter!==null)return explicit(candidate.boltDiameter,'text','literal inch diameter token',[candidate.witnesses.boltDiameter],'in');
+                if(column==='Rating'&&useSourceRating)return {
+                    column,status:'mapped',value:sourceRating.rating,type:'number',
+                    rule:'explicit Word piping-class ASME rating',sources:[sourceRating.source],
+                    evidence:{classId:sourceRating.classId,revision:sourceRating.classRevision,
+                        scope:'piping class',tableId:sourceRating.tableId,raw:sourceRating.source.raw,context:sourceRating.context}
+                };
                 const declared=CapsClassProfile.resolve(classProfile,candidate,column);
                 if(declared)return declared;
                 const bind=bindings[column];
@@ -310,7 +365,13 @@ const CapsExplicit = (() => {
             plan,columns,records:reconcile(records),issues,exclusions,assemblyUses:uses,
             warnings:[...(catalogMismatch?['Catalog class or revision differs from this profile; catalog fields remain unresolved.']:[]),
                 ...(provisionalMismatch?['Provisional catalog belongs to a different source document.']:[]),
-                ...(db?.basis?['Benchmark catalog: provisional values only, not approved for production.']:[])],
+                ...(db?.basis?['Benchmark catalog: provisional values only, not approved for production.']:[]),
+                ...(plan.profile==='caps-30'&&source.classRating?.status==='ambiguous'&&classProfile?.rating==null
+                    ?['Word class rating is ambiguous. No rating inferred.']:[]),
+                ...(plan.profile==='caps-30'&&sourceRating&&classProfile&&!matchingRatingScope
+                    ?['Word class or revision differs from the enabled class profile. The Word rating was not used.']:[]),
+                ...(plan.profile==='caps-30'&&matchingRatingScope&&classProfile?.rating!=null&&String(sourceRating.rating)!==classProfile.rating
+                    ?['The explicit class-profile rating overrides a different rating in Word. Verify the override.']:[])],
             unclassifiedTables:source.tables.filter(t=>t.id!==chosen.id&&t.id!==plan.contextTableId&&t.id!==plan.stemHeaderTableId).map(({id,part,path})=>({id,part,path})),
             db:db?{digest:db.digest,authority:db.authority,version:db.version,basis:db.basis,referenceSha:db.referenceSha,sourceSha:db.sourceSha,referenceRevision:db.referenceRevision}:null};
     }

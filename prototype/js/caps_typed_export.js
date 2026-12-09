@@ -67,21 +67,38 @@ const CapsTypedExport = (() => {
             unclassifiedTables:preview.unclassifiedTables,
             provisional,partial:!!(provisional||uses.some(x=>x.disposition!=='catalog-linked')||rejected.length||preview.issues.length||preview.unclassifiedTables.length)};
     }
+    const sameLiteral=(raw,value,column,rule)=>{
+        if(typeof raw!=='string')return false;
+        if(column==='Rating'&&rule==='explicit Word piping-class ASME rating')
+            return typeof value==='number'&&/^Class [1-9][0-9]*$/.test(raw.trim())&&Number(raw.trim().slice(6))===value;
+        return typeof value==='number'? /^\d+(?:\.\d+)?$/.test(raw)&&Number(raw)===value:raw===value;
+    };
+    const tableRowPath=source=>source?.path?.replace(/\/tc\[\d+\]$/,'');
     function wordTransferEvidence(run) {
         const serialized=Object.values(run.outputs||{}).some(x=>x.rows===run.accepted.length&&x.rows>0&&
             /^[0-9a-f]{64}$/.test(x.digest??''));
-        const transferSources=rows=>rows.flatMap(row=>(row.fieldEvidence||[]).flatMap(field=>{
-            if(field.status!=='mapped'||field.value==null||field.value==='')return [];
-            const sources=field.sources||[];
-            // Range limits and titles can explain a value without being exported as that value.
-            if(field.rule==='configured run series within explicit inclusive bounds')return [];
-            const direct=field.column==='MESC number'
-                ? (sources.map(x=>x.raw).join('')===field.value?sources:[])
-                : sources.filter(x=>typeof x.raw==='string'&&(typeof field.value==='number'
-                    ? /^\d+(?:\.\d+)?$/.test(x.raw)&&Number(x.raw)===field.value
-                    : x.raw===field.value));
-            return direct.length?[{column:field.column,value:field.value,sources:direct}]:[];
-        }));
+        const transferSources=rows=>rows.flatMap(row=>{
+            const groups=(row.fieldEvidence||[]).flatMap(field=>{
+                if(field.status!=='mapped'||field.value==null||field.value==='')return [];
+                const sources=field.sources||[];
+                // Range limits and titles can explain a value without being exported as that value.
+                if(field.rule==='configured run series within explicit inclusive bounds')return [];
+                const direct=field.column==='MESC number'
+                    ? (sources.map(x=>x.raw).join('')===field.value?sources:[])
+                    : sources.filter(x=>sameLiteral(x.raw,field.value,field.column,field.rule));
+                return direct.length?[{column:field.column,value:field.value,sources:direct,
+                    ...(field.rule?{rule:field.rule}:{})}]:[];
+            });
+            const sameRow=(x,y)=>x.part===y.part&&/\/tr\[\d+\]$/.test(tableRowPath(x)||'')&&tableRowPath(x)===tableRowPath(y);
+            const runDn=groups.find(x=>x.column==='Size 1 (DN)'&&x.rule==='explicit run or DN header');
+            const branch=groups.find(x=>x.column==='Size 2 (DN)'&&x.rule==='explicit branch DN');
+            const mesc=groups.find(x=>x.column==='MESC number'&&x.rule==='literal MESC');
+            if([runDn,branch,mesc].every(x=>x?.sources.length===1)){
+                const [d,b,m]=[runDn,branch,mesc].map(x=>x.sources[0]);
+                if(new Set([d.id,b.id,m.id]).size===3&&sameRow(d,b)&&sameRow(d,m))runDn.reducingAnchors={branch,mesc};
+            }
+            return groups;
+        });
         const exportedGroups=serialized?transferSources(run.accepted):[];
         const rejectedGroups=transferSources(run.rejected);
         return {wordSha:run.wordSha,htmlSha:run.htmlSha,exportedGroups,rejectedGroups,
@@ -118,22 +135,81 @@ const CapsTypedExport = (() => {
             if(originals.some(x=>!x))throw Error('The source link points to a missing or unpreserved original cell.');
             links.set(k,originals);
         }
-        let linked=0, unlinked=0;
-        const resolve=(groups,exported)=>groups.flatMap(field=>{
-            const originals=links.get(key(field.column,field.sources.map(x=>x.id)));
-            if(!originals){if(exported)unlinked++;return [];}
+        const linkBreakdown={direct:0,point:0,rangeEndpoint:0,rangeInterior:0,unlinked:0}, derivedGroups=[], unresolved=[];
+        const originalsFor=field=>links.get(key(field.column,field.sources.map(x=>x.id)));
+        function direct(field,originals){
             const value=field.value, compact=s=>s.replace(/\s+/g,'');
-            const same=field.column==='MESC number'?typeof value==='string'&&/^\d{10}$/.test(value)&&
-                originals.map(x=>compact(x.raw)).join('')===value
-                : originals.length===1&&(typeof value==='number'
-                    ? /^\d+(?:\.\d+)?$/.test(originals[0].raw.trim())&&Number(originals[0].raw.trim())===value
-                    : originals[0].raw.trim()===value.trim());
-            if(!same)throw Error('An original cell does not match the transferred value for '+field.column+'.');
-            if(exported)linked++;
-            return originals;
+            return field.column==='MESC number'?typeof value==='string'&&/^\d{10}$/.test(value)&&
+                originals.map(x=>compact(x.raw)).join('')===value:originals.length===1&&
+                sameLiteral(originals[0].raw.trim(),typeof value==='string'?value.trim():value,field.column,field.rule);
+        }
+        const cleanCells=row=>{
+            if(row?.kind!=='row'||row.status!=='preserved'||row.gridBefore!=null||row.gridAfter!=null)return [];
+            const cells=(children.get(row.id)||[]).filter(x=>x.kind==='cell');
+            if(cells.some(x=>x.status!=='preserved'||x.verticalMerge!=null||(x.span??1)!==1))return [];
+            return cells.map(x=>occurrence(x.id));
+        };
+        const reducingLayouts=new Map();
+        function reducingLayout(table){
+            if(table?.kind!=='table'||table.status!=='preserved')return null;
+            if(reducingLayouts.has(table.id))return reducingLayouts.get(table.id);
+            const rows=(children.get(table.id)||[]).filter(x=>x.kind==='row');
+            const first=cleanCells(rows[0]), units=cleanCells(rows[1]);
+            const labels=first.map(x=>x?.raw.trim());
+            const bounded=label=>labels.filter(x=>x===label).length===1?labels.indexOf(label):-1;
+            const branch=bounded('Branch'), min=bounded('Run min.'), max=bounded('Run max.');
+            const layout=first.length===units.length&&[branch,min,max].every(i=>i>=0&&units[i]?.raw.trim()==='(DN)')
+                ? {branch,min,max,width:first.length,rows:rows.slice(0,2).map(r=>r.id)}:null;
+            reducingLayouts.set(table.id,layout);
+            return layout;
+        }
+        function traceReducing(field){
+            const anchors=field.reducingAnchors;
+            if(field.column!=='Size 1 (DN)'||field.rule!=='explicit run or DN header'||!anchors||
+                !Number.isSafeInteger(field.value)||field.value<=0)return null;
+            const {mesc,branch}=anchors, originalMesc=originalsFor(mesc), originalBranch=originalsFor(branch);
+            if(originalMesc?.length!==1||originalBranch?.length!==1||
+                !direct(mesc,originalMesc)||!direct(branch,originalBranch)||originalMesc[0].id===originalBranch[0].id)return null;
+            const row=facts.get(facts.get(originalMesc[0].id)?.owner);
+            if(!row||facts.get(originalBranch[0].id)?.owner!==row.id)return null;
+            const table=facts.get(row.owner), layout=reducingLayout(table), cells=cleanCells(row);
+            if(!layout||layout.rows.includes(row.id)||cells.length!==layout.width||
+                cells[layout.branch]?.id!==originalBranch[0].id)return null;
+            const low=cells[layout.min], high=cells[layout.max];
+            if(!low||!high||[low.id,high.id].includes(originalMesc[0].id))return null;
+            const parse=x=>/^[0-9]+$/.test(x.raw.trim())?Number(x.raw.trim()):NaN;
+            const min=parse(low),max=parse(high);
+            if(![min,max].every(n=>Number.isSafeInteger(n)&&n>0)||min>max)return null;
+            const category=field.value<min||field.value>max?'outsideRange':min===max?'point':
+                field.value===min||field.value===max?'rangeEndpoint':'rangeInterior';
+            return {category,bounds:[low,high],anchor:{mesc:originalMesc[0],branch:originalBranch[0]}};
+        }
+        const resolve=(groups,exported)=>groups.flatMap(field=>{
+            const originals=originalsFor(field);
+            if(originals){
+                if(!direct(field,originals))throw Error('An original cell does not match the transferred value for '+field.column+'.');
+                if(exported)linkBreakdown.direct++;
+                return originals;
+            }
+            const trace=traceReducing(field);
+            if(trace?.category==='point'){
+                if(exported)linkBreakdown.point++;
+                return trace.bounds;
+            }
+            if(!exported)return [];
+            if(trace&&trace.category!=='outsideRange'){
+                linkBreakdown[trace.category]++;
+                derivedGroups.push({...field,...trace});
+            }else{
+                linkBreakdown.unlinked++;
+                unresolved.push({column:field.column,value:field.value,sources:field.sources,
+                    reason:trace?'outside-original-run-range':'no-exact-original-link',...(trace?{...trace}:{})});
+            }
+            return [];
         });
         const exported=resolve(transfer.exportedGroups,true),notExported=resolve(transfer.rejectedGroups,false);
-        return {wordSha:report.revision,htmlSha:report.htmlSha256,exported,notExported,linked,unlinked};
+        return {wordSha:report.revision,htmlSha:report.htmlSha256,exported,notExported,
+            linked:linkBreakdown.direct+linkBreakdown.point,unlinked:linkBreakdown.unlinked,linkBreakdown,derivedGroups,unresolved};
     }
     function matrix(run){
         if(!run.accepted.length)throw Error('No rows satisfy the selected export policy; use the exception report.');
