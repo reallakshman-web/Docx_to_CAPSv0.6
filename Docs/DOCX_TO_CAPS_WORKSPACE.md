@@ -12,3 +12,12 @@ The tab changes navigation and presentation, not the capability or correctness c
 ### Step 1 audit frame
 
 Keep the actions for converting and downloading above the frame. Inside it, present the four statuses as a keyboard-operable single-choice group, with search beside them or wrapped below on narrow screens. Put the results in the middle and the range plus Previous/Next below. Search and status changes return to the first page. Distinguish no document converted from a search with no matches. This is the Word-to-HTML audit, not the separate CAPS transfer review.
+
+### Matrix rule presets
+
+Seven labeled icons cover the existing source layouts: single-DN column matrix, run/branch pairs, branch/run ranges, bolt variants in a column or heading, thermowell lengths, and assembly uses. They activate the corresponding explicit form fields without changing a selection, CAPS schema, DB, class values, marker or coordinates. A changed mode invalidates stale preview and typed export results. The active layout is shown on both the icon and the manual selector.
+
+### Which Word review should I download?
+
+- **Review Word:** Word-to-HTML review copy. Yellow = a detected change; magenta = content not converted to HTML. A conversion with no detected changes can correctly have zero yellow marks.
+- **Export and verify:** Word transfer review. Yellow = HTML content not fully transferred to CAPS; green = content traced to an actual downloaded CSV/XLSX; magenta (pink) = a visible location for something omitted from HTML. An export made from a reconstructed DOCX requires its exact original source links to mark a separate original Word file.

@@ -165,8 +165,8 @@
         <p id="word-preserve-status" role="status"></p>
         <button type="button" id="word-preserve-html" disabled>Download structured HTML</button>
         <button type="button" id="word-preserve-audit" disabled>Download full audit JSON</button>
-        <button type="button" id="word-preserve-docx" disabled>Download highlighted Word copy</button>
-        <p>In the review copy, pink marks content not converted and yellow marks changed content. The source stays unchanged.</p>
+        <button type="button" id="word-preserve-docx" disabled>Download Word-to-HTML review copy</button>
+        <p>In the Word-to-HTML copy, pink marks content missing from HTML and yellow marks changes detected in HTML. If no changes were detected, there will be no yellow. The source stays unchanged.</p>
         <section class="word-audit-frame" aria-labelledby="word-audit-heading">
           <h4 id="word-audit-heading">Audit status</h4>
           <div class="word-audit-controls">
@@ -203,6 +203,12 @@
   <button type="button" id="caps-map-load">Load matching files</button>
   <form id="caps-map-form">
     <fieldset><legend>Matrix rule</legend>
+      <div class="matrix-presets" role="group" aria-labelledby="matrix-presets-heading">
+        <h4 id="matrix-presets-heading">Recommended presets</h4>
+        <p>Choose the shape of your source table. Presets show the required inputs; they do not guess rows, dimensions, or catalog values.</p>
+        <div id="caps-matrix-presets" class="matrix-preset-grid"></div>
+        <p id="caps-matrix-preset-help" role="status"></p>
+      </div>
       <label>CAPS layout <select required name="profile" id="caps-map-profile"><option value="">Choose layout</option><option value="caps-30">30 columns</option><option value="caps-28">28 columns (no Ca in or Rating)</option></select></label>
       <label>Source layout <select name="sourceMode"><option value="matrix">Single-DN suffix matrix</option><option value="pair">Run and branch DN</option><option value="range">Branch and run range</option><option value="bolt">Bolt set</option><option value="thermowell">Thermowell lengths</option><option value="assembly">Assembly uses</option></select></label>
       <label>Family for this table <input name="family" size="8"></label>
@@ -283,8 +289,8 @@
     <button type="button" id="caps-typed-csv" disabled>Download mapped CSV</button>
     <button type="button" id="caps-typed-xlsx" disabled>Download mapped XLSX</button>
     <button type="button" id="caps-typed-audit" disabled>Download export audit</button>
-    <button type="button" id="caps-typed-word-review" disabled>Download Word transfer review</button>
-    <p><strong>Yellow:</strong> preserved in HTML, not fully transferred to CAPS. <strong>Green:</strong> directly traced to a downloaded CAPS export. Provisional exports remain provisional.</p>
+    <button type="button" id="caps-typed-word-review" disabled>Download Word transfer review (yellow / green)</button>
+    <p><strong>Yellow:</strong> preserved in HTML, not fully transferred to CAPS. <strong>Green:</strong> directly traced to a downloaded CAPS export. <strong>Pink:</strong> omitted in Word-to-HTML conversion, where a visible Word location is available. Provisional exports remain provisional.</p>
     <details id="caps-original-options">
       <summary>Highlight an original Word document</summary>
       <p>If the export used the original DOCX, use Download Word transfer review above. If it used a reconstructed document, select the original DOCX and its matching source-link file below. The original is never overwritten.</p>

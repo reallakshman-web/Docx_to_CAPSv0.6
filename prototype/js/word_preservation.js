@@ -194,44 +194,59 @@ const WordPreservation = (() => {
         return {schema:'word-preservation/v1', dispositions, extras, assets,
             scope:'Semantic Word text and table structure. Visual Word styling and pagination are not reproduced.'};
     }
-    function mark(doc, node, value) {
+    function markerOwners(node, useTextRun=true) {
         const ancestor = name => {
             for (let e=node;e;e=e.parentElement) if (tag(e,name)) return e;
             return null;
         };
-        const child = name => doc.createElementNS(W,'w:'+name);
-        // When a feature has no printable run (e.g. merge metadata), shade its physical cell.
-        const sourceRun=ancestor('r'), cell=ancestor('tc');
-        const paragraph=ancestor('p')||node.getElementsByTagNameNS(W,'p')[0];
-        // A highlight on a run containing only an instruction or field marker
-        // is invisible in Word. Shade the containing paragraph in that case.
-        const run=sourceRun?.getElementsByTagNameNS(W,'t').length ? sourceRun : null;
-        const owner=run||paragraph||cell;
-        if (owner) {
-            const name=owner===run?'rPr':owner===paragraph?'pPr':'tcPr';
-            let pr=prop(owner,name);
-            if (!pr) {pr=child(name);owner.prepend(pr);}
-            const marker=run?'highlight':'shd';
-            let style=prop(pr,marker);
-            if (!style) {
-                style=child(marker);
-                // Insert before following OOXML properties (not after revision properties).
-                const later = run ? new Set(['u','effect','bdr','shd','fitText','vertAlign','rtl','cs','em','lang','eastAsianLayout','specVanish','oMath','rPrChange']) :
-                    owner===cell ? new Set(['noWrap','tcMar','textDirection','tcFitText','vAlign','hideMark','cellIns','cellDel','cellMerge','tcPrChange']) :
-                    new Set(['tabs','suppressAutoHyphens','kinsoku','wordWrap','overflowPunct','topLinePunct','autoSpaceDE','autoSpaceDN','bidi','adjustRightInd','snapToGrid','spacing','ind','contextualSpacing','mirrorIndents','suppressOverlap','jc','textDirection','textAlignment','textboxTightWrap','outlineLvl','divId','cnfStyle','rPr','sectPr','pPrChange']);
-                pr.insertBefore(style,[...pr.children].find(e=>later.has(e.localName))||null);
-            }
-            if (run) style.setAttributeNS(W,'w:val',value==='caps-exported'?'green':
-                ['changed','html-only'].includes(value)?'yellow':'magenta');
-            else {
-                style.setAttributeNS(W,'w:val','clear');
-                style.setAttributeNS(W,'w:color','auto');
-                style.setAttributeNS(W,'w:fill',value==='changed'?'FFF59D':'FFB6D9');
-                for (const key of ['themeFill','themeFillTint','themeFillShade']) style.removeAttributeNS(W,key);
-            }
-            return {path:locate(owner),kind:owner.localName,style:marker};
+        // A text highlight cannot show up on an instruction, a tab, a break,
+        // or an empty run. Mark its physical paragraph or cell instead.
+        const sourceRun=ancestor('r');
+        if (useTextRun && sourceRun && [...sourceRun.children].some(e=>tag(e,'t')&&e.textContent.trim()||
+            tag(e,'noBreakHyphen'))) return [sourceRun];
+        const cell=ancestor('tc');
+        const paragraph=ancestor('p');
+        if (paragraph) return [paragraph];
+        if (cell) return [cell];
+        // A changed row/table is not just its first paragraph: shade its own
+        // cells, not cells in nested tables.
+        const structure=ancestor('tr')||ancestor('tbl');
+        if (structure) {
+            const closest=(e,name)=>{
+                for(let p=e.parentElement;p;p=p.parentElement)if(tag(p,name))return p;
+                return null;
+            };
+            return [...structure.getElementsByTagNameNS(W,'tc')].filter(e=>
+                closest(e,structure.localName)===structure &&
+                (tag(structure,'tbl')||closest(e,'tbl')===closest(structure,'tbl')));
         }
-        return false;
+        return [...node.getElementsByTagNameNS(W,'p')].slice(0,1);
+    }
+    function markOwner(doc, owner, value) {
+        const child = name => doc.createElementNS(W,'w:'+name);
+        const run=tag(owner,'r'), cell=tag(owner,'tc');
+        const name=run?'rPr':cell?'tcPr':'pPr';
+        let pr=prop(owner,name);
+        if (!pr) {pr=child(name);owner.prepend(pr);}
+        const marker=run?'highlight':'shd';
+        let style=prop(pr,marker);
+        if (!style) {
+            style=child(marker);
+            const later = run ? new Set(['u','effect','bdr','shd','fitText','vertAlign','rtl','cs','em','lang','eastAsianLayout','specVanish','oMath','rPrChange']) :
+                cell ? new Set(['noWrap','tcMar','textDirection','tcFitText','vAlign','hideMark','cellIns','cellDel','cellMerge','tcPrChange']) :
+                new Set(['tabs','suppressAutoHyphens','kinsoku','wordWrap','overflowPunct','topLinePunct','autoSpaceDE','autoSpaceDN','bidi','adjustRightInd','snapToGrid','spacing','ind','contextualSpacing','mirrorIndents','suppressOverlap','jc','textDirection','textAlignment','textboxTightWrap','outlineLvl','divId','cnfStyle','rPr','sectPr','pPrChange']);
+            pr.insertBefore(style,[...pr.children].find(e=>later.has(e.localName))||null);
+        }
+        const color=value==='caps-exported'?'green':['changed','html-only'].includes(value)?'yellow':'magenta';
+        if (run) style.setAttributeNS(W,'w:val',color);
+        else {
+            style.setAttributeNS(W,'w:val','clear');
+            style.setAttributeNS(W,'w:color','auto');
+            style.setAttributeNS(W,'w:fill',color==='yellow'?'FFF59D':'FFB6D9');
+            for (const key of ['themeColor','themeTint','themeShade','themeFill','themeFillTint','themeFillShade'])
+                style.removeAttributeNS(W,key);
+        }
+        return {path:locate(owner),kind:owner.localName,style:marker,color};
     }
     async function convert(bytes) {
         if (!crypto.subtle) throw Error('Open the app on HTTPS or localhost for source verification.');
@@ -260,6 +275,7 @@ const WordPreservation = (() => {
         async function highlighted(target=html) {
             const report=await review(target), copy=await JSZip.loadAsync(bytes);
             let marked=0;
+            const counts={yellow:0,magenta:0,unmarked:report.assets.length};
             const affected=new Map();
             for (const r of report.dispositions) {
                 if (!['changed','not-converted'].includes(r.status)) continue;
@@ -271,18 +287,31 @@ const WordPreservation = (() => {
                 if (!list.length) continue;
                 const clone=xml(await copy.file(p.part).async('string'));
                 const index=collectPart(clone,p.part,revision);
-                let dirty=false;
-                // Paint missing pink first, then changed yellow when the same Word owner carries both.
-                list.sort((a,b)=>Number(a.status==='changed')-Number(b.status==='changed'));
+                const marks=new Map(), targets=new Map();
                 for (const issue of list) {
                     const node=index.byNode.get(issue.id);
-                    issue.wordMarker=node ? mark(clone,node,issue.status) || null : null;
-                    issue.wordMarked=!!issue.wordMarker;
-                    if (issue.wordMarked) {marked++;dirty=true;}
+                    const owners=node?markerOwners(node):[];
+                    targets.set(issue,owners);
+                    for (const owner of owners)
+                        if (!marks.has(owner)||issue.status==='changed') marks.set(owner,issue.status);
                 }
-                if (dirty) copy.file(p.part,new XMLSerializer().serializeToString(clone));
+                // One Word owner has one annotation color. Report the actual
+                // rendered color to both issues when they share an owner.
+                for (const [owner,kind] of marks) {
+                    const marker=markOwner(clone,owner,kind);
+                    counts[marker.color]++;
+                    marks.set(owner,marker);
+                }
+                for (const [issue,owners] of targets) {
+                    issue.wordMarkers=owners.map(owner=>marks.get(owner));
+                    issue.wordMarker=issue.wordMarkers[0]||null;
+                    issue.wordMarked=!!issue.wordMarker;
+                    if (issue.wordMarked) marked++;
+                    else counts.unmarked++;
+                }
+                if (marks.size) copy.file(p.part,new XMLSerializer().serializeToString(clone));
             }
-            return {bytes:await copy.generateAsync({type:'uint8array',compression:'DEFLATE'}),report,marked};
+            return {bytes:await copy.generateAsync({type:'uint8array',compression:'DEFLATE'}),report,marked,counts};
         }
         async function capsHighlighted(evidence,report) {
             if(evidence?.wordSha!==revision||report?.revision!==revision||
@@ -304,7 +333,7 @@ const WordPreservation = (() => {
             const green=new Set(evidence.exported.flatMap(tokens));
             for(const id of evidence.notExported.flatMap(tokens))green.delete(id);
             const copied=await JSZip.loadAsync(bytes);
-            const counts={green:0,yellow:0};
+            const counts={green:0,yellow:0,magenta:0,unmarked:report.assets?.length||0};
             for(const p of parts){
                 const clone=xml(await copied.file(p.part).async('string'));
                 const index=collectPart(clone,p.part,revision), runs=new Map();
@@ -317,13 +346,27 @@ const WordPreservation = (() => {
                     const list=runs.get(run)||[];list.push(r);runs.set(run,list);
                 }
                 let dirty=false;
+                // CAPS color does not conceal Word features lost in the first
+                // conversion. Mark that distinct condition on paragraph/cell
+                // shading so it cannot overwrite green/yellow for a text run.
+                const omitted=new Set();
+                for(const r of index.records){
+                    if(facts.get(r.id)?.status!=='not-converted')continue;
+                    const owners=markerOwners(index.byNode.get(r.id),false);
+                    if(!owners.length)counts.unmarked++;
+                    for(const owner of owners)omitted.add(owner);
+                }
+                for(const owner of omitted){
+                    markOwner(clone,owner,'not-converted');
+                    counts.magenta++;dirty=true;
+                }
                 for(const [run,list] of runs){
                     const visible=list.filter(x=>x.kind==='text');
                     if(!visible.length||visible.some(x=>facts.get(x.id)?.status!=='preserved')||
                         !run.getElementsByTagNameNS(W,'t').length)continue;
                     // Word applies highlight to the entire run. Never paint a mixed run green.
                     const exported=list.every(x=>x.kind==='text'&&green.has(x.id));
-                    if(mark(clone,run,exported?'caps-exported':'html-only')){
+                    if(markOwner(clone,run,exported?'caps-exported':'html-only')){
                         counts[exported?'green':'yellow']++;dirty=true;
                     }
                 }

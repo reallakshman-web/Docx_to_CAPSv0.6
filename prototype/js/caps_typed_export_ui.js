@@ -15,6 +15,9 @@
         originalStatus.textContent='';refreshOriginal();
     };
     let pending=null, generation=0;
+    const describeMarks=({green,yellow,magenta,unmarked})=>green+' green and '+yellow+' yellow text runs. '+
+        magenta+' pink Word-to-HTML omission locations. '+
+        (unmarked?unmarked+' other omissions have no separate visible location; see the Word-to-HTML audit. ':'');
     const matchingWord=run=>{
         const word=WordPreservationUI.get();
         return word&&run&&word.report.revision===run.evidence.wordSha&&word.report.htmlSha256===run.evidence.htmlSha?word:null;
@@ -80,7 +83,7 @@
             const name=original.name.replace(/\.docx$/i,'');
             download(name+(run.evidence.provisional?'-provisional':'')+'-CAPS-original-review.docx',result.bytes,
                 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-            originalStatus.textContent='Original review: '+result.counts.green+' green and '+result.counts.yellow+' yellow text runs. '+
+            originalStatus.textContent='Original review: '+describeMarks(result.counts)+
                 (outputs?transfer.unlinked+' exported field occurrences have no original link.':'Download CSV or XLSX first to mark exported values green.');
         }catch(error){if(current())originalStatus.textContent=error.message;}
         finally{if(!current()&&run===pending&&!originalStatus.textContent)originalStatus.textContent='Inputs changed; run the original review again.';
@@ -99,9 +102,9 @@
             }
             download(word.name+(run.evidence.provisional?'-provisional':'')+'-CAPS-transfer-review.docx',
                 result.bytes,'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-            message.textContent='Word review: '+result.counts.green+' green and '+result.counts.yellow+' yellow text runs.'+
-                (run.evidence.provisional?' CAPS export is provisional.':'')+
-                (!outputs?' Download CSV or XLSX first to mark exported values green.':'');
+            message.textContent='Word review: '+describeMarks(result.counts)+
+                (run.evidence.provisional?'CAPS export is provisional. ':'')+
+                (!outputs?'Download CSV or XLSX first to mark exported values green.':'');
         }catch(error){if(run===pending)message.textContent=error.message;}
         finally{if(run===pending)wordButton.disabled=!matchingWord(run);}
     };

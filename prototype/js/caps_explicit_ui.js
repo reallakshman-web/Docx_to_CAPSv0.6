@@ -98,6 +98,50 @@ const CapsMappingUI = (() => {
         $('caps-class-format').hidden=value('profile')!=='caps-30';
     }
     const value=n=>named(n).value;
+    const presetHost=$('caps-matrix-presets'),presetHelp=$('caps-matrix-preset-help');
+    const presets=[
+        ['matrix','', 'DN columns','Sizes run across the top; each data cell supplies a MESC suffix.',
+            'M3 4h18v16H3zM3 9h18M9 4v16m6-11v11'],
+        ['pair','', 'Run × branch','One row per run and branch DN, with a full MESC code.',
+            'M3 12h18M12 3v9M9 6l3-3 3 3'],
+        ['range','', 'Branch + run range','Enter the run DN series explicitly and map each branch, minimum, and maximum column.',
+            'M4 6v12m16-12v12M4 12h16m-9 4v4'],
+        ['bolt','column', 'Bolts: variant column','Each data row supplies a pipe DN, full MESC code, and bolt variant.',
+            'm7 4-3 4 3 4h6l3-4-3-4zM12 12l7 7m-6-6 3-3m0 6 3-3'],
+        ['bolt','heading', 'Bolts: variant heading','Choose the heading cell that names the bolt variant for these rows.',
+            'M3 4h18v4H3zM5 12h14M5 16h10m-10 4h8'],
+        ['thermowell','', 'Thermowell lengths','Select the title and length/MESC header, then map the stem lengths.',
+            'M5 5h8v4H5zM9 9v9a2 2 0 0 0 4 0V9m4-3h3m-3 4h3m-3 4h3'],
+        ['assembly','', 'Assembly uses','Choose the assembly title and map the component codes and quantities.',
+            'M3 4h7v6H3zM14 4h7v6h-7zM8 15h8v5H8zM6 10v2h12v-2m-6 2v3'],
+    ];
+    const presetButtons=presets.map(([mode,variant,title,help,d])=>{
+        const b=document.createElement('button'), label=document.createElement('span');
+        const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+        const path=document.createElementNS(svg.namespaceURI,'path');
+        for(const [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.6','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))
+            svg.setAttribute(k,v);
+        path.setAttribute('d',d);svg.append(path);
+        b.type='button';b.className='matrix-preset';b.title=help;label.textContent=title;b.append(svg,label);
+        b.onclick=()=>{
+            const same=value('sourceMode')===mode&&(!variant||value('variantSource')===variant);
+            if(!same){
+                named('sourceMode').value=mode;
+                if(variant)named('variantSource').value=variant;
+                updateLayout();changed();
+            }
+            refreshPresets();
+        };
+        presetHost.append(b);return b;
+    });
+    function refreshPresets(){
+        const mode=value('sourceMode'),variant=value('variantSource');
+        for(const [i,[m,v,,help]] of presets.entries()){
+            const active=m===mode&&(!v||v===variant);
+            presetButtons[i].setAttribute('aria-pressed',String(active));
+            if(active)presetHelp.textContent=help;
+        }
+    }
     function activeProfile(){
         if(!$('caps-class-enabled').checked)return null;
         const places=value('classCaPlaces');
@@ -105,8 +149,7 @@ const CapsMappingUI = (() => {
             revision:value('classRevision'),authority:value('classAuthority'),version:value('classVersion'),
             caMm:value('classCa')||null,rating:value('ratingValue')||null,caInPlaces:places===''?null:Number(places)});
     }
-    named('sourceMode').onchange=updateLayout;
-    named('variantSource').onchange=updateLayout;
+    for(const n of ['sourceMode','variantSource'])named(n).onchange=()=>{updateLayout();refreshPresets();};
     $('caps-class-enabled').onchange=()=>{updateLayout();refreshBindings();};
     $('caps-class-download').onclick=()=>{
         try{
@@ -131,7 +174,7 @@ const CapsMappingUI = (() => {
             saved.length=0;showSaved();updateLayout();refreshBindings();changed();
         }catch(error){if(token===profileLoad)fail(error);}
     };
-    updateLayout();
+    updateLayout();refreshPresets();
 
     document.addEventListener('word-preservation-invalidated',()=>{
         if(liveRun) {++sourceVersion;liveRun=null;sourceControls(null);}

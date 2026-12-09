@@ -15,7 +15,7 @@
       </header>
       <section id="conversion-source" class="conversion-step">
         <h3 tabindex="-1">1. Review the Word conversion</h3>
-        <p>Check the audit for content that could not be converted before mapping its tables.</p>
+        <p>Check the Word-to-HTML audit here. To review what reached CAPS in yellow and green, use the Word transfer review in Step 3.</p>
         <div id="conversion-source-slot"></div>
         <button type="button" id="conversion-continue" disabled>Use this conversion for CAPS mapping</button>
       </section>
@@ -27,7 +27,7 @@
       </section>
       <section id="conversion-export" class="conversion-step">
         <h3 tabindex="-1">3. Export and verify</h3>
-        <p>Review the eligible rows and export the workbook, the audit, or a highlighted Word copy. A provisional export is not production data.</p>
+        <p>Review the eligible rows and download CSV or XLSX, then download the Word transfer review. Yellow means preserved in HTML but not fully exported to CAPS; green means traced to the exported file; pink flags Word content that did not reach HTML.</p>
         <div id="conversion-export-slot"></div>
       </section>`;
     const panes=[
