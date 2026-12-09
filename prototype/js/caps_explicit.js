@@ -41,7 +41,10 @@ const CapsExplicit = (() => {
             return {table,rows,id:id(table),number:i+1,part:source.part,path:source.path,title:first?cellText(first):''};
         }).filter(Boolean);
         const source={tables,ledger,revision:report.revision,htmlSha256:report.htmlSha256};
-        source.classRating=readClassRating(source);
+        const metadata=readClassMetadata(source);
+        source.classRating=metadata.rating;
+        source.classIdentity=metadata.identity;
+        source.classAllowance=metadata.allowance;
         return source;
     }
     async function readDb(raw) {
@@ -103,17 +106,20 @@ const CapsExplicit = (() => {
             row.hasAttribute('data-grid-after')||cell.querySelector('table, [data-kind="story"]'))return null;
         return {id:fact.id,part:fact.part,path:fact.path,raw:cellText(cell)};
     }
-    function readClassRating(source){
+    function readClassMetadata(source){
         const label={
             classId:/^(?:piping class(?: no| number)?|class no|class number)$/i,
             classRevision:/^(?:revision letter|revision|rev)$/i,
-            rating:/^(?:asme rating|piping class rating|class pressure rating)$/i
+            rating:/^(?:asme rating|piping class rating|class pressure rating)$/i,
+            caMm:/^(?:corrosion allowance|ca)\s*\(mm\)$/i,
+            caIn:/^(?:corrosion allowance|ca)\s*\(in\)$/i,
+            ca:/^corrosion allowance$/i
         };
-        const matches=[], scopes=new Set(), normalize=s=>s.trim().replace(/\s+/g,' ').replace(/[.:]+$/,'');
-        let unresolved=false;
+        const matches=[], scopes=new Map(), allowances=[], normalize=s=>s.trim().replace(/\s+/g,' ').replace(/[.:]+$/,'');
+        let unresolved=false, allowanceConflict=false;
         for(const table of source.tables){
             if(!/^word\/(?:document|header\d*)\.xml$/i.test(table.part))continue;
-            const meta={classId:[],classRevision:[],rating:[]};
+            const meta=Object.fromEntries(Object.keys(label).map(k=>[k,[]]));
             for(const row of table.rows){
                 const cells=sectionCells(row);
                 for(let k=0;k<cells.length-1;k++){
@@ -127,10 +133,21 @@ const CapsExplicit = (() => {
             }
             // Component or flange ratings are not piping-class evidence.
             if(!meta.classId.length||!meta.classRevision.length)continue;
-            for(const id of meta.classId)for(const rev of meta.classRevision)
-                scopes.add(JSON.stringify([id.value.raw.trim(),rev.value.raw.trim()]));
+            for(const id of meta.classId)for(const rev of meta.classRevision){
+                const classId=id.value.raw.trim(),classRevision=rev.value.raw.trim();
+                scopes.set(JSON.stringify([classId,classRevision]),{classId,classRevision,tableId:table.id,
+                    sources:{classId:id.value,classRevision:rev.value}});
+            }
+            for(const field of ['ca','caMm','caIn'])for(const {value} of meta[field]){
+                const m=/^((?:0|[1-9]\d{0,5})(?:\.\d{1,6})?)\s*(mm|in)?$/i.exec(value.raw.trim());
+                const unit=field==='caMm'?'mm':field==='caIn'?'in':m?.[2]?.toLowerCase();
+                if(!m||!unit||m[2]&&m[2].toLowerCase()!==unit){allowanceConflict=true;continue;}
+                const mm=CapsClassProfile.metric(m[1],unit);
+                if(mm===null){allowanceConflict=true;continue;}
+                allowances.push({raw:m[1],unit,mm,source:value,tableId:table.id});
+            }
             if(!meta.rating.length)continue;
-            if(Object.values(meta).some(values=>new Set(values.map(x=>x.value.raw.trim())).size!==1)) {
+            if(['classId','classRevision','rating'].some(k=>new Set(meta[k].map(x=>x.value.raw.trim())).size!==1)) {
                 unresolved=true;continue;
             }
             const raw=meta.rating[0].value.raw.trim(), number=/^(?:Class\s+)?([1-9]\d{0,5})$/i.exec(raw);
@@ -139,9 +156,12 @@ const CapsExplicit = (() => {
                 rating:Number(number[1]),tableId:table.id,source:meta.rating[0].value,
                 context:[meta.classId[0],meta.classRevision[0],meta.rating[0]]});
         }
-        if(unresolved||scopes.size>1||new Set(matches.map(x=>JSON.stringify([x.classId,x.classRevision,x.rating]))).size>1)
-            return {status:'ambiguous'};
-        return matches.length?{status:'mapped',...matches[0]}:{status:'unavailable'};
+        const identity=scopes.size===1?[...scopes.values()][0]:null;
+        const rating=unresolved||scopes.size>1||new Set(matches.map(x=>JSON.stringify([x.classId,x.classRevision,x.rating]))).size>1
+            ?{status:'ambiguous'}:matches.length?{status:'mapped',...matches[0]}:{status:'unavailable'};
+        const allowance=allowanceConflict||new Set(allowances.map(x=>x.mm)).size>1
+            ?{status:'ambiguous',options:allowances}:identity&&allowances.length?{status:'mapped',...allowances[0]}:null;
+        return {identity,rating,allowance};
     }
     function previewRows(source,table,offset,count){
         return table.rows.slice(offset,offset+count).map(row=>sectionCells(row).map(cell=>{
@@ -165,7 +185,18 @@ const CapsExplicit = (() => {
             classProfile.classId===sourceRating.classId&&classProfile.revision===sourceRating.classRevision);
         const useSourceRating=matchingRatingScope&&classProfile?.rating==null;
 
-        const catalogMismatch=db?.schema==='caps-db/v2'&&(!classProfile||db.classId!==classProfile.classId||db.revision!==classProfile.revision);
+        const identity=source.classIdentity;
+        const classId=classProfile?.classId??identity?.classId, revision=classProfile?.revision??identity?.classRevision;
+        const sameScope=identity&&classId===identity.classId&&revision===identity.classRevision;
+        const wordCa=sameScope&&source.classAllowance?.status==='mapped'?source.classAllowance:null;
+        const entered=plan.guidedAllowance;
+        if(entered&&(!sameScope||classProfile||entered.wordSha!==source.revision||
+            !entered.cleared&&(CapsClassProfile.metric(entered.raw,entered.unit)===null||entered.places!==null&&
+            (!Number.isInteger(entered.places)||entered.places<0||entered.places>6))||
+            entered.fromWord&&(!wordCa||entered.raw!==wordCa.raw||entered.unit!==wordCa.unit)))
+            throw Error('Review corrosion allowance for the current Word class and revision.');
+        const allowance=entered?.cleared?null:entered?.fromWord?wordCa:entered?{...entered,mm:CapsClassProfile.metric(entered.raw,entered.unit)}:wordCa;
+        const catalogMismatch=db?.schema==='caps-db/v2'&&(!classId||db.classId!==classId||db.revision!==revision);
         const provisionalMismatch=db?.basis==='benchmark-provisional'&&db.sourceSha!==source.revision;
         const invalidCatalog=catalogMismatch||provisionalMismatch;
         const mode=plan.mode||'matrix';
@@ -346,6 +377,18 @@ const CapsExplicit = (() => {
                     evidence:{classId:sourceRating.classId,revision:sourceRating.classRevision,
                         scope:'piping class',tableId:sourceRating.tableId,raw:sourceRating.source.raw,context:sourceRating.context}
                 };
+                const identityField=column==='Class number'?'classId':column==='Rev.'?'classRevision':null;
+                if(identityField&&sameScope)return explicit(identity[identityField],'string','explicit Word piping-class header',[identity.sources[identityField]]);
+                if((column==='Ca (mm)'||column==='Ca (in)')&&allowance&&classProfile?.caMm==null){
+                    const unit=column==='Ca (mm)'?'mm':'in', direct=unit===allowance.unit;
+                    const value=unit==='mm'?Number(allowance.mm):direct?Number(allowance.raw):CapsClassProfile.inches(allowance.mm,entered?.places??null);
+                    const evidence={classId,revision,origin:allowance.source?'Word':'user entry',input:allowance.raw,inputUnit:allowance.unit,
+                        ...(allowance.source?{source:allowance.source,tableId:allowance.tableId}:{}),decimalPlaces:entered?.places??null};
+                    if(value===null)return {column,status:'profile-precision-required',value:null,evidence};
+                    return {column,status:'mapped',value,type:'number',unit,evidence,
+                        rule:direct?'explicit corrosion allowance':unit==='in'&&entered?.places!=null?'converted mm to inch with explicit rounding':'exact corrosion allowance conversion',
+                        ...(direct&&allowance.source?{sources:[allowance.source]}:{})};
+                }
                 const declared=CapsClassProfile.resolve(classProfile,candidate,column);
                 if(declared)return declared;
                 const bind=bindings[column];
@@ -370,6 +413,8 @@ const CapsExplicit = (() => {
         return {schema:'caps-explicit-preview/v1',profile:plan.profile,classProfile,selection,wordSha:source.revision,htmlSha:source.htmlSha256,
             plan,columns,records:reconcile(records),issues,exclusions,assemblyUses:uses,
             warnings:[...(catalogMismatch?['Catalog class or revision differs from this profile; catalog fields remain unresolved.']:[]),
+                ...(entered&&wordCa&&entered.raw&&allowance.mm!==wordCa.mm?['The entered corrosion allowance overrides a different value in Word.']:[]),
+                ...(source.classAllowance?.status==='ambiguous'&&!entered&&classProfile?.caMm==null?['Word corrosion allowance is inconsistent or lacks a supported unit. Confirm the value.']:[]),
                 ...(provisionalMismatch?['Provisional catalog belongs to a different source document.']:[]),
                 ...(db?.basis?['Benchmark catalog: provisional values only, not approved for production.']:[]),
                 ...(plan.profile==='caps-30'&&source.classRating?.status==='ambiguous'&&classProfile?.rating==null
@@ -410,7 +455,7 @@ const CapsExplicit = (() => {
         const base=previews[0], selected=new Map();
         for(const part of previews) {
             if(part.schema!=='caps-explicit-preview/v1'||part.wordSha!==base.wordSha||part.htmlSha!==base.htmlSha||
-                part.profile!==base.profile||JSON.stringify(part.classProfile)!==JSON.stringify(base.classProfile)||part.db?.digest!==base.db?.digest||!part.plan?.tableId)
+                part.profile!==base.profile||JSON.stringify(part.plan?.guidedAllowance??null)!==JSON.stringify(base.plan?.guidedAllowance??null)||JSON.stringify(part.classProfile)!==JSON.stringify(base.classProfile)||part.db?.digest!==base.db?.digest||!part.plan?.tableId)
                 throw Error('Reviewed matrices must use one current source, CAPS layout, and DB snapshot.');
             const s=part.selection;
             if(!s||s.tableId!==part.plan.tableId||![s.firstRow,s.lastRow,s.firstColumn,s.lastColumn].every(n=>Number.isSafeInteger(n)&&n>0)||

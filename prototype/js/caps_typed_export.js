@@ -71,6 +71,10 @@ const CapsTypedExport = (() => {
         if(typeof raw!=='string')return false;
         if(column==='Rating'&&rule==='explicit Word piping-class ASME rating')
             return typeof value==='number'&&/^Class [1-9][0-9]*$/.test(raw.trim())&&Number(raw.trim().slice(6))===value;
+        if(rule==='explicit corrosion allowance'&&typeof value==='number'){
+            const match=/^([0-9]+(?:\.[0-9]+)?)\s*(mm|in)$/i.exec(raw.trim());
+            if(match)return match[2].toLowerCase()===(column==='Ca (mm)'?'mm':'in')&&Number(match[1])===value;
+        }
         return typeof value==='number'? /^\d+(?:\.\d+)?$/.test(raw)&&Number(raw)===value:raw===value;
     };
     const tableRowPath=source=>source?.path?.replace(/\/tc\[\d+\]$/,'');

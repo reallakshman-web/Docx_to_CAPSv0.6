@@ -43,3 +43,25 @@ Original Word review distinguishes direct fields and exact point bounds from val
 Native assembly figures can be audited as component uses when the title, branch note, quantities, and literal MESC cells are present. An assembly use is not a standalone CAPS component row without an approved exact catalog match. The local coverage script distinguishes missing source codes, missing context and explicitly unmatched reference alternatives; it does not promote provisional catalog values.
 
 After selecting a physical table or a matching preset section, review the **Selected Word table preview**. It shows numbered physical columns and Word rows, highlights mapped data rows and the code columns, and pages through longer tables. It reads preserved source text only, without changing the conversion; merged spans and unavailable cells are identified.
+
+### Source-backed class inputs and the next step
+
+A preserved Word header can supply Class number, Revision and ASME Rating
+independently of an explicit class profile. Class identity must be unique.
+A corrosion allowance is filled only when the header explicitly states its
+unit (in the label or value) and the preserved values agree. Missing or
+uncertain allowance stays blank. For a known Word class, the operator can
+enter one allowance in mm or in; the paired value is derived. CAPS-30 inch
+rounding is never assumed. The mapping audit distinguishes Word evidence,
+entered values, and conversions, and the original Word copy stays unchanged.
+
+An ordinary v2 catalog must match the current class and revision. On load,
+the interface fills only identical CAPS column names; each row still needs
+a unique match on the existing complete contextual key. Provisional catalogs,
+unmatched keys, duplicates and unknown fields are not inferred. The export
+policy still needs explicit review or an approved policy file.
+
+The Next step card sits by the conversion result and focuses a relevant
+control. It prioritizes missing class values, missing catalogue, unresolved
+fields, export policy, the export check, then downloads. The existing audit,
+manual bindings and partial output remain available.

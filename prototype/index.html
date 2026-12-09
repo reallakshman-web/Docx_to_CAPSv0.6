@@ -214,8 +214,24 @@
       <label>Load saved class profile <input type="file" id="caps-class-import" accept=".json"></label>
       <p id="caps-class-memory-status" role="status"></p>
       <p id="caps-class-source-rating" role="status"></p>
+      <div id="caps-class-from-word" hidden>
+        <dl class="caps-source-class-values">
+          <div><dt>Class number</dt><dd id="caps-word-class"></dd></div>
+          <div><dt>Revision</dt><dd id="caps-word-revision"></dd></div>
+          <div><dt>Rating</dt><dd id="caps-word-rating"></dd></div>
+        </dl>
+        <div id="caps-word-allowance">
+          <label>Corrosion allowance <input id="caps-word-ca" inputmode="decimal" size="8" aria-describedby="caps-word-ca-origin"></label>
+          <label>Unit <select id="caps-word-ca-unit"><option value="mm">mm</option><option value="in">in</option></select></label>
+          <p id="caps-word-ca-origin" role="status"></p>
+          <details id="caps-word-ca-format">
+            <summary>Inch output precision (only needed if conversion requires rounding)</summary>
+            <label>Decimal places <input type="number" id="caps-word-ca-places" min="0" max="6" step="1" size="4"></label>
+          </details>
+        </div>
+      </div>
       <button type="button" id="caps-class-forget" hidden>Clear remembered class values</button>
-      <fieldset id="caps-class-fields" disabled hidden><legend>Class inputs</legend>
+      <fieldset id="caps-class-fields" tabindex="-1" disabled hidden><legend>Class inputs</legend>
         <label>Class <input name="classId"></label>
         <label>Revision <input name="classRevision"></label>
         <label>Authority <input name="classAuthority"></label>
@@ -296,8 +312,9 @@
       </details>
     </fieldset>
     <p><label>Versioned DB snapshot (optional) <input type="file" id="caps-map-db" accept=".json"></label></p>
+    <p id="caps-catalog-basis" role="status"></p>
     <div id="caps-map-bindings"></div>
-    <button type="submit">Convert this section to CAPS</button>
+    <button type="submit" id="caps-map-convert">Convert this section to CAPS</button>
   </form>
   <p role="status" id="caps-map-status">Load a structured Word run to begin.</p>
   <button type="button" id="caps-map-evidence" disabled>Download mapping evidence JSON</button>
@@ -321,8 +338,8 @@
     <div class="caps-policy-picker">
       <h4>Create or load an export profile</h4>
       <p>A preset fills field rules; it does not approve them. Enter the responsible person or team and the policy revision, then review and confirm.</p>
-      <button type="button" data-caps-export-layout="caps-30">30-column export preset</button>
-      <button type="button" data-caps-export-layout="caps-28">28-column export preset</button>
+      <button type="button" id="caps-export-layout-30" data-caps-export-layout="caps-30">30-column export preset</button>
+      <button type="button" id="caps-export-layout-28" data-caps-export-layout="caps-28">28-column export preset</button>
       <div id="caps-policy-draft" hidden>
         <div class="caps-map-fields">
           <label>Profile name <input id="caps-policy-name" maxlength="160"></label>

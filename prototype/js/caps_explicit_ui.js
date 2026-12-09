@@ -100,7 +100,7 @@ const CapsMappingUI = (() => {
             select.replaceChildren();option(select,'Select a preserved table','');
             if(s)for(const t of s.tables)option(select,t.number+' / '+t.part+' / '+(t.title||'(untitled)'),t.id);
         }
-        changed();renderTable(true);
+        syncSourceClass();refreshBindings(true);changed();renderTable(true);
     }
     async function loadSource(fromCurrent) {
         if(fromCurrent&&source&&liveRun&&liveRun===WordPreservationUI.get())return;
@@ -132,21 +132,33 @@ const CapsMappingUI = (() => {
         } catch(e){if(token===sourceVersion)sourceState.textContent=e.message;}
         finally{if(loadingWord===token)loadingWord=0;}
     }
-    function refreshBindings() {
+    function refreshBindings(auto=false) {
         const previous=Object.fromEntries([...bindingArea.querySelectorAll('select')].map(s=>[s.dataset.capsColumn,s.value]));
         bindingArea.replaceChildren();
         const cols=CapsExplicit.profiles[$('caps-map-profile').value]||[];
-        if(!database)return;
+        const basis=$('caps-catalog-basis');
+        if(!database){basis.textContent='';return;}
+        const manual=$('caps-class-enabled').checked, identity=source?.classIdentity;
+        const classId=manual?value('classId'):identity?.classId;
+        const revision=manual?value('classRevision'):identity?.classRevision;
+        const scoped=database.schema==='caps-db/v2'&&!database.basis&&classId===database.classId&&revision===database.revision;
+        let exact=0;
         for(const name of cols) {
             if(['MESC number','Size 1 (DN)'].includes(name)||
                 ($('caps-class-enabled').checked&&['Class number','Rev.','Ca (mm)','Ca (in)','Rating'].includes(name)))continue;
             const label=document.createElement('label'), select=document.createElement('select');
             label.append(name+' ',select); label.style.display='block';
-            select.dataset.capsColumn=name;option(select,'Unmapped','');
+            select.id='caps-db-column-'+cols.indexOf(name);select.dataset.capsColumn=name;option(select,'Unmapped','');
             for(const k of database.fields)option(select,k,k);
             if(database.fields.has(previous[name]))select.value=previous[name];
+            else if(auto&&scoped&&previous[name]===undefined&&database.fields.has(name)&&
+                !['Class number','Rev.','Ca (mm)','Ca (in)','Rating'].includes(name)){
+                select.value=name;exact++;
+            }
             bindingArea.append(label);
         }
+        basis.textContent=database.authority+' / version '+database.version+(database.basis?' (provisional; not approved for production)':'')+
+            (exact?' · '+exact+' exact column names bound. Rows still require unique contextual matches.':' · Review bindings below.');
     }
     $('caps-map-use-current').onclick=()=>loadSource(true);
     $('caps-map-load').onclick=()=>loadSource(false);
@@ -163,8 +175,8 @@ const CapsMappingUI = (() => {
             if(f.size>32*1024*1024)throw Error('DB snapshot exceeds the import limit.');
             const next=await CapsExplicit.readDb(await f.text());
             if(token!==dbVersion)return;
-            database=next;refreshBindings();
-            message.textContent='Loaded '+next.authority+' · version '+next.version+'. Bind each field explicitly.';
+            database=next;refreshBindings(true);
+            message.textContent='Loaded '+next.authority+' · version '+next.version+'. Review the column bindings below.';
         } catch(error){if(token===dbVersion)fail(error);}
     };
     form.addEventListener('input',e=>{
@@ -188,6 +200,7 @@ const CapsMappingUI = (() => {
         }
         classFields.disabled=!$('caps-class-enabled').checked;
         classFields.hidden=classFields.disabled;
+        renderSourceClass();
         $('caps-class-format').hidden=value('profile')!=='caps-30';
         const detected=source?.classRating, note=$('caps-class-source-rating');
         if(value('profile')!=='caps-30'||!detected){note.textContent='';return;}
@@ -197,6 +210,49 @@ const CapsMappingUI = (() => {
             : 'No explicit class rating found in Word. Enter a rating if required.';
     }
     const value=n=>named(n).value;
+    const caInput=$('caps-word-ca'),caUnit=$('caps-word-ca-unit'),caPlaces=$('caps-word-ca-places');
+    let sourceAllowanceEdited=false;
+    function syncSourceClass(){
+        const ca=source?.classAllowance;
+        sourceAllowanceEdited=false;
+        caInput.value=ca?.status==='mapped'?ca.raw:'';
+        caUnit.value=ca?.status==='mapped'?ca.unit:'mm';
+        caPlaces.value='';
+        renderSourceClass();
+    }
+    function renderSourceClass(){
+        const id=source?.classIdentity, rating=source?.classRating, ca=source?.classAllowance;
+        $('caps-class-from-word').hidden=!id;
+        $('caps-word-allowance').hidden=$('caps-class-enabled').checked;
+        $('caps-word-ca-format').hidden=value('profile')!=='caps-30';
+        $('caps-word-class').textContent=id?id.classId+' · From Word':'';
+        $('caps-word-revision').textContent=id?id.classRevision+' · From Word':'';
+        $('caps-word-rating').textContent=value('profile')==='caps-28'?'Not in 28-column layout':
+            rating?.status==='mapped'?rating.rating+' · From Word':'Not confirmed in Word';
+        const raw=caInput.value.trim(), mm=CapsClassProfile.metric(raw,caUnit.value);
+        const places=caPlaces.value===''?null:caPlaces.valueAsNumber;
+        const inch=mm===null?null:caUnit.value==='in'?Number(raw):CapsClassProfile.inches(mm,
+            Number.isInteger(places)&&places>=0&&places<=6?places:null);
+        $('caps-word-ca-origin').textContent=!raw
+            ? ca?.status==='ambiguous'?'Review Word allowance'+(ca.options.length?': '+ca.options.map(x=>x.raw+' '+x.unit).join(' / '):'; a value or unit could not be read')+'. Enter the confirmed value.'
+                :'No confirmed allowance in Word. Enter a value only when known.'
+            : mm===null?'Enter an allowance representable to six decimal places in mm.'
+            : (sourceAllowanceEdited?'Entered for this document':'From Word')+' · '+mm+' mm'+
+                (value('profile')==='caps-28'?'':inch===null?' · Inch output needs explicit rounding precision.':' · '+inch+' in');
+    }
+    for(const control of [caInput,caUnit,caPlaces]) control.addEventListener('input',()=>{
+        if(control!==caPlaces)sourceAllowanceEdited=true;
+        saved.length=0;showSaved();renderSourceClass();
+    });
+    function guidedAllowance(){
+        if($('caps-class-enabled').checked||!source?.classIdentity||(!sourceAllowanceEdited&&!caPlaces.value))return null;
+        const raw=caInput.value.trim();
+        if(!raw){
+            // An explicitly emptied source field must not quietly restore the detected value.
+            return source?.classAllowance?.status==='mapped'?{wordSha:source.revision,cleared:true}:null;
+        }
+        return {wordSha:source.revision,raw,unit:caUnit.value,places:caPlaces.value===''?null:Number(caPlaces.value),fromWord:!sourceAllowanceEdited};
+    }
     const presetHost=$('caps-matrix-presets'),presetHelp=$('caps-matrix-preset-help');
     const presets=[
         ['matrix','', 'DN columns','Sizes run across the top; each data cell supplies a MESC suffix.',
@@ -404,9 +460,10 @@ const CapsMappingUI = (() => {
             if(!source||(liveRun&&WordPreservationUI.get()!==liveRun))
                 throw Error('Load or refresh the structured source.');
             const inputs=new FormData(form);
+            const allowance=guidedAllowance();
             const numeric=['headerRow','firstRow','lastRow','prefixColumn','firstSizeColumn','lastSizeColumn','suffixWidth','familyColumn','componentColumn','componentHeaderRow','boltCountColumn','boltLengthColumn','boltDiameterColumn','contextRow','contextColumn','stemHeaderRow','stemLengthColumn','useQuantityColumn','mescColumn','runColumn','branchColumn','minColumn','maxColumn','pipeColumn','variantColumn'];
             const plan={profile:inputs.get('profile'),tableId:table.value,marker:inputs.get('marker')||null,mode:inputs.get('sourceMode'),
-                family:inputs.get('family')||null,classProfile:activeProfile(),dbBindings:{}};
+                family:inputs.get('family')||null,classProfile:activeProfile(),dbBindings:{},...(allowance?{guidedAllowance:allowance}:{})};
             for(const k of numeric)if(inputs.get(k))plan[k]=Number(inputs.get(k));
             for(const k of ['contextTableId','stemHeaderTableId','variantSource'])if(inputs.get(k))plan[k]=inputs.get(k);
             if(plan.mode==='range'){
@@ -501,5 +558,7 @@ const CapsMappingUI = (() => {
     };
     showSaved();
 
-    return {get:()=>result&&(!liveRun||WordPreservationUI.get()===liveRun)?result:null};
+    return {get:()=>result&&(!liveRun||WordPreservationUI.get()===liveRun)?result:null,
+        progress:()=>({source:!!source?.tables.length,identity:!!source?.classIdentity,
+            selected:!!table.value, catalog:!!database})};
 })();
