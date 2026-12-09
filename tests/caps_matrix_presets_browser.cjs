@@ -123,13 +123,20 @@ const root=path.resolve(process.env.XY_SITE_ROOT||'prototype');
      row('50','x','25','','1234567890','-'),row('80','x','40','','-','2234567890'))+
     table(row('Thermowell DN 40',''))+table(row('Length (mm)','MESC number'))+
     table(row('60','3234567890'))+
+    table(row('Instrument connection DN 40 Fig.NL DN 150-1200',''))+
+    table(row('Branch: exact note',''))+
+    table(row('Lap joint flange','1','4234567890'),row('Thermowell assembly variant','2','5234567890'),
+      row('Broken quantity','unknown','6234567890'))+
+    table(row('Instrument connection DN 40 Fig.NS DN 80-100',''))+
+    table(row('Other note: not a branch label',''))+
+    table(row('Unrelated lookalike','4','7234567890'))+
     '</w:body></w:document>');
    return zip.generateAsync({type:'base64'});
   });
   const pick2=page.waitForEvent('filechooser');
   await page.getByRole('button',{name:'Choose DOCX and load tables'}).click();
   await (await pick2).setFiles({name:'split-headings.docx',mimeType:file.mimeType,buffer:Buffer.from(split,'base64')});
-  await page.getByText('split-headings.docx: 5 tables ready.',{exact:false}).waitFor();
+  await page.getByText('split-headings.docx: 11 tables ready.',{exact:false}).waitFor();
   await btn('DN columns').click();
   v=await convert();
   assert.deepEqual(v.records.map(x=>[x.mesc,x.dn,x.family]),[['0123456031',25,'Pipes']]);
@@ -143,6 +150,38 @@ const root=path.resolve(process.env.XY_SITE_ROOT||'prototype');
   await btn('Thermowell lengths').click();
   v=await convert();
   assert.deepEqual(v.records.map(x=>[x.mesc,x.dn,x.stemLengthMm]),[['3234567890',40,60]]);
+  await btn('Assembly uses').click();
+  v=await convert();
+  assert.equal(v.records.length,0,'Assembly title DN must not invent a catalog row');
+  assert.deepEqual(v.assemblyUses.map(x=>[x.mesc,x.component,x.quantity,x.catalogDn,x.disposition]),[
+    ['4234567890','Lap joint flange',1,null,'approved-catalog-required'],
+    ['5234567890','Thermowell assembly variant',2,null,'approved-catalog-required']
+  ]);
+  assert.equal(v.issues.length,1,'Malformed quantity remains in the selected assembly section');
+  assert.match(v.issues[0].reason,/quantity/);
+  assert.match(v.presetEvidence.evidence,/Native Word assembly/);
+  assert.equal(await tbl.evaluate(x=>x.selectedIndex),8,'Do not suggest a numeric lookalike without a Branch note');
+  if(process.env.CAPS_NATIVE_ASSEMBLY_DOCX){
+   // Local-only real-source replay. No fixture data or output is committed.
+   const picked=page.waitForEvent('filechooser');
+   await page.getByRole('button',{name:'Choose DOCX and load tables'}).click();
+   await (await picked).setFiles(process.env.CAPS_NATIVE_ASSEMBLY_DOCX);
+   await page.waitForFunction(()=>document.getElementById('caps-map-table').options.length>100);
+   await btn('Assembly uses').click();
+   assert.equal(await sections.locator('option').count(),18);
+   const actual=await page.evaluate(async()=>{
+    const current=WordPreservationUI.get();
+    const source=await CapsExplicit.readSource(current.converted.html,current.report);
+    const matches=CapsSectionPresets.detect(source,'assembly');
+    const previews=matches.map(({rule})=>CapsExplicit.map(source,{...rule,profile:'caps-30'}));
+    const uses=previews.flatMap(value=>value.assemblyUses);
+    return {suggestions:matches.length,uses:uses.length,rows:previews.flatMap(v=>v.records).length,
+      issues:previews.flatMap(v=>v.issues).length,exact:uses.every(x=>x.quantity>0&&x.source.length===4&&
+        x.source.every(f=>source.ledger.get(f.id)?.status==='preserved')&&x.disposition==='approved-catalog-required')};
+   });
+   assert.deepEqual(actual,{suggestions:17,uses:61,rows:0,issues:0,exact:true});
+   console.log('Local native assembly replay: 17 blocks, 61 source-backed uses, 0 invented catalog rows.');
+  }
   assert.deepEqual(errors,[]);
 
   console.log('Seven presets verified at 390 px: source-first file picker, compact review, keyboard, exact-source refill, ambiguity, source replacement, and conversion outputs.');

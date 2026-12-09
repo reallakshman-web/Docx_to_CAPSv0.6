@@ -173,7 +173,7 @@ const CapsSectionPresets = (() => {
         return candidates;
     }
     function detectNative(source,mode,variant){
-        if(mode==='assembly'||(mode==='bolt'&&variant!=='heading'))return [];
+        if(mode==='bolt'&&variant!=='heading')return [];
         const result=[], owner=t=>t.table.parentElement.closest('[data-source-id]');
         const same=(a,b)=>b&&a.part===b.part&&owner(a)===owner(b);
         const n=(row,i)=>row[i]?.text??null;
@@ -219,6 +219,27 @@ const CapsSectionPresets = (() => {
                     add(table,rows,{...cols,firstRow:3,lastRow:rows.length,mescColumn:col+1,componentHeaderRow:1},
                         [col+1],'Native Word '+(pair?'run and branch':'branch and run limits')+' DN headings');
                 }
+            }
+            if(mode==='assembly'){
+                // Native assembly sheets carry a figure/DN title, a separate Branch note, then
+                // the quantity-bearing list without column headers. Anchor the whole triplet
+                // within one Word story; numbers alone are not evidence of an assembly.
+                const branch=source.tables[i-1], title=source.tables[i-2];
+                if(!same(table,branch)||!same(table,title)||branch.rows.length!==1||title.rows.length!==1)continue;
+                const heading=at(title)[0], note=at(branch)[0];
+                const singleLabel=row=>row[0]?.heading&&row.slice(1).every(c=>!c.heading?.trim()&&!c.text?.trim());
+                if(!singleLabel(heading)||!singleLabel(note)||
+                    !/^\D.+\bdn\s+\d+\s+fig\s+[a-z0-9]+\s+dn\s+\d+\s*[-–]\s*\d+$/.test(phrase(heading[0].heading))||
+                    !/^branch\s*:\s*\S/.test(phrase(note[0].heading)))continue;
+                const componentRows=rows.filter(row=>row.length===3&&!!n(row,0)?.trim()&&dn(n(row,1))&&
+                    (mesc(n(row,2))||marker(n(row,2))));
+                // Keep a malformed following row visible to the explicit mapper; do not trim
+                // the selected component range to only the rows that happen to parse cleanly.
+                if(!componentRows.includes(h0)||!componentRows.some(row=>mesc(n(row,2))))continue;
+                add(table,rows,{firstRow:1,lastRow:rows.length,contextTableId:title.id,contextRow:1,
+                    contextColumn:1,componentColumn:1,useQuantityColumn:2,mescColumn:3},[3],
+                    'Native Word assembly figure, Branch note and component quantities');
+                continue;
             }
             if(mode!=='thermowell'&&!(mode==='bolt'&&variant==='heading'))continue;
             const heading=source.tables[i-1], title=source.tables[i-2];
