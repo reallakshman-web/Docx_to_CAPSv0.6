@@ -22,7 +22,15 @@ const check=(label,pass)=>{assert.ok(pass,label);checks.push(label);};
     await p.locator('#conversion-source #word-preserve-panel[open]').isVisible()&&
     await p.locator('#conversion-map #caps-explicit-panel[open]').isVisible()&&
     await p.locator('#conversion-export #caps-typed-prepare').isVisible()&&
-    await p.locator('#conversion-continue').isDisabled()&&await p.locator('#conversion-export-next').isDisabled());
+    await p.locator('#conversion-continue').isDisabled());
+  await p.locator('#conversion-export-next').click();
+  check('Continue opens export even before mapping and explains what is missing',
+    await p.locator('#conversion-export h3').evaluate(n=>n===document.activeElement)&&
+    await p.getByText('No current mapping. Go back to Step 2 and select Convert this section to CAPS.',{exact:true}).isVisible()&&
+    await p.locator('#caps-typed-csv').isDisabled());
+  await p.locator('#conversion-back-map').click();
+  check('Back to mapping returns focus to Step 2',
+    await p.locator('#conversion-map h3').evaluate(n=>n===document.activeElement));
   const fixture=await p.evaluate(async ()=>{
    const zip=new JSZip();
    const cell=t=>'<w:tc><w:p><w:r><w:t>'+t+'</w:t></w:r></w:p></w:tc>';
@@ -74,6 +82,7 @@ const check=(label,pass)=>{assert.ok(pass,label);checks.push(label);};
    const request=p.waitForEvent('download');await p.locator('#caps-map-evidence').click();
    return JSON.parse(fs.readFileSync(await(await request).path(),'utf8'));
   }
+  check('a new mapping starts with 30 columns',await p.locator('#caps-map-profile').inputValue()==='caps-30');
   await configure(1,5,4);
   let v=await preview();
   check('matrix emits ordered 30-field preview, not a CAPS file',v.columns.length===30&&v.records.length===3);
@@ -134,7 +143,52 @@ const check=(label,pass)=>{assert.ok(pass,label);checks.push(label);};
   const profile={schema:'caps-export/v1',profile:'caps-30',authority:'Test fixture authority',name:'Browser fixture',version:'v1',
    fields:columns.map(column=>({column,type:column==='MESC number'?'identifier':['Size 1 (DN)','Ca (mm)'].includes(column)?'integer':'text',
     allowBlank:column==='Short name bolts',...(column==='Size 1 (DN)'?{unit:'DN'}:column==='Ca (mm)'?{unit:'mm'}:{})}))};
-  await p.getByText('Export typed CAPS CSV / XLSX',{exact:true}).click();
+  await p.locator('#xy-tab-docx-caps').click();
+  await p.locator('#conversion-export-slot > details').evaluate(el=>el.open=false);
+  await p.locator('#conversion-export-next').click();
+  check('Continue reopens the export controls and scrolls Step 3 into view',
+    await p.locator('#conversion-export-slot > details[open]').count()===1&&
+    await p.locator('#conversion-export h3').evaluate(n=>n===document.activeElement&&n.getBoundingClientRect().top>=0&&n.getBoundingClientRect().top<innerHeight));
+  await p.locator('#caps-typed-prepare').click();
+  check('missing export policy is explained before download',
+    /Choose an approved export profile/.test(await p.locator('#caps-typed-state').textContent())&&await p.locator('#caps-typed-csv').isDisabled());
+  await p.getByRole('button',{name:'28-column export preset'}).click();
+  check('28-column export preset matches its ordered schema and omits Rating and inch allowance',
+    await p.locator('#caps-policy-fields tr').count()===28&&
+    !/Rating|Ca \(in\)/.test(await p.locator('#caps-policy-fields').textContent()));
+  await p.getByRole('button',{name:'30-column export preset'}).click();
+  check('30-column export preset retains identifier and DN constraints',
+    await p.locator('#caps-policy-fields tr').count()===30&&
+    await p.getByLabel('Value type for MESC number',{exact:true}).inputValue()==='identifier'&&
+    await p.getByLabel('Verified unit for Size 1 (DN)',{exact:true}).inputValue()==='DN');
+  await p.locator('#caps-policy-authority').fill(profile.authority);
+  await p.locator('#caps-policy-version').fill(profile.version);
+  await p.locator('#caps-typed-prepare').click();
+  check('preset alone does not approve or permit export',
+    /Review and confirm/.test(await p.locator('#caps-typed-state').textContent())&&await p.locator('#caps-typed-csv').isDisabled());
+  await p.getByText('Review or edit column rules',{exact:true}).click();
+  for(const field of profile.fields){
+   const select=p.getByLabel('Value type for '+field.column,{exact:true});
+   if(await select.isEnabled())await select.selectOption(field.type);
+   const unit=p.getByLabel('Verified unit for '+field.column,{exact:true});
+   if(await unit.isEditable())await unit.fill(field.unit||'');
+   const blank=p.getByLabel('Allow blank for '+field.column,{exact:true});
+   if(await blank.isEnabled())await blank.setChecked(field.allowBlank);
+  }
+  await p.locator('#caps-policy-confirm').check();
+  const profileDownload=p.waitForEvent('download');await p.locator('#caps-policy-download').click();
+  const savedPolicy=JSON.parse(fs.readFileSync(await(await profileDownload).path(),'utf8'));
+  check('confirmed preset produces a reusable file accepted by the same contract',
+    savedPolicy.authority===profile.authority&&savedPolicy.version===profile.version&&
+    assert.deepEqual(savedPolicy.fields,profile.fields)===undefined);
+  await p.locator('#caps-typed-prepare').click();
+  await p.waitForFunction(()=>!document.getElementById('caps-typed-csv').disabled);
+  const builderCsv=p.waitForEvent('download');await p.locator('#caps-typed-csv').click();
+  check('profile authored in the app downloads an actual CSV with the original identifier',
+    fs.readFileSync(await(await builderCsv).path(),'utf8').includes('0123456031'));
+  await p.locator('#caps-policy-version').fill('2');
+  check('edition invalidates approval and prepared exports',
+    !await p.locator('#caps-policy-confirm').isChecked()&&await p.locator('#caps-typed-csv').isDisabled());
   await p.locator('#caps-typed-policy').setInputFiles({name:'fixture-policy.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(profile))});
   await p.locator('#caps-typed-prepare').click();
   await p.waitForFunction(()=>!document.getElementById('caps-typed-csv').disabled);
@@ -529,6 +583,27 @@ const check=(label,pass)=>{assert.ok(pass,label);checks.push(label);};
   });
   check('provisional catalog binds the exact source and workbook row, does not resolve assemblies, and needs the provisional policy',
     assert.deepEqual(provisional,['TEST-CODE',17,'benchmark-source-mismatch',true,true,true,0])===undefined);
+  const remember={classId:'RECENT',classRevision:'R2',classAuthority:'Test authority',classVersion:'1',classCa:'0',classCaPlaces:'3',ratingValue:'150'};
+  if(!await p.locator('#caps-class-enabled').isChecked())await p.locator('#caps-class-enabled').check();
+  await p.locator('#caps-map-profile').selectOption('caps-30');
+  const inches=p.locator('#caps-class-format');
+  if(!await inches.evaluate(x=>x.open))await inches.locator('summary').click();
+  for(const [key,value] of Object.entries(remember))await p.locator('[name="'+key+'"]').fill(value);
+  await p.locator('#caps-map-profile').selectOption('caps-28');
+  await p.reload();
+  await p.getByRole('button',{name:'Docx to CAPS conversion'}).click();
+  await p.locator('#fileInput').setInputFiles({name:'matrix.docx',mimeType:'application/octet-stream',buffer:Buffer.from(fixture,'base64')});
+  await p.locator('#caps-map-use-current').click();
+  await p.waitForFunction(()=>!document.getElementById('caps-map-form').hidden);
+  check('reload restores the class draft without applying it or overriding the 30-column default',
+    /Last class values restored/.test(await p.locator('#caps-class-memory-status').textContent())&&
+    !await p.locator('#caps-class-enabled').isChecked()&&await p.locator('#caps-map-profile').inputValue()==='caps-30');
+  await p.locator('#caps-class-enabled').check();
+  for(const [key,value] of Object.entries(remember))assert.equal(await p.locator('[name="'+key+'"]').inputValue(),value,key);
+  await p.locator('#caps-class-forget').click();
+  check('clear remembered class values removes exact zero and other values',
+    await p.locator('#caps-class-forget').isHidden()&&!await p.locator('#caps-class-enabled').isChecked()&&
+    await p.locator('[name=classCa]').inputValue()==='');
   check('no uncaught browser errors',!errors.length);
   console.log(JSON.stringify({checks,total:checks.length}));
  }finally{await browser.close();}

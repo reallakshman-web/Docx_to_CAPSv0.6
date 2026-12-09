@@ -212,6 +212,8 @@
     <fieldset><legend>Piping class profile (optional)</legend>
       <label><input type="checkbox" id="caps-class-enabled"> Apply explicit class values</label>
       <label>Load saved class profile <input type="file" id="caps-class-import" accept=".json"></label>
+      <p id="caps-class-memory-status" role="status"></p>
+      <button type="button" id="caps-class-forget" hidden>Clear remembered class values</button>
       <fieldset id="caps-class-fields" disabled hidden><legend>Class inputs</legend>
         <label>Class <input name="classId"></label>
         <label>Revision <input name="classRevision"></label>
@@ -239,7 +241,7 @@
       <details id="caps-matrix-settings" open>
         <summary>View or edit mapping fields</summary>
         <div class="caps-map-fields">
-      <label>CAPS layout <select required name="profile" id="caps-map-profile"><option value="">Choose layout</option><option value="caps-30">30 columns</option><option value="caps-28">28 columns (no Ca in or Rating)</option></select></label>
+      <label>CAPS layout <select required name="profile" id="caps-map-profile"><option value="caps-30" selected>30 columns</option><option value="caps-28">28 columns (no Ca in or Rating)</option></select></label>
       <label>Source layout <select name="sourceMode"><option value="matrix">Single-DN suffix matrix</option><option value="pair">Run and branch DN</option><option value="range">Branch and run range</option><option value="bolt">Bolt set</option><option value="thermowell">Thermowell lengths</option><option value="assembly">Assembly uses</option></select></label>
       <label>Family for this table <input name="family" size="8"></label>
       <label>Or family column <input name="familyColumn" type="number" min="1" step="1" style="width:5em"></label>
@@ -298,8 +300,32 @@
 <template id="caps-typed-export-template">
   <details>
     <summary>Export typed CAPS CSV / XLSX</summary>
-    <p>Choose a confirmed field policy. Unresolved rows remain in the audit. For identifier-safe spreadsheet use, open XLSX.</p>
-    <label>Approved export profile <input type="file" accept=".json" id="caps-typed-policy"></label>
+    <p>To download CSV, create or load an approved export profile for the active CAPS layout, then select <strong>Check exportable rows</strong>. If at least one row passes, select <strong>Download mapped CSV</strong>. Unresolved rows remain in the audit. Use XLSX to preserve identifiers when opening the file in a spreadsheet.</p>
+    <div class="caps-policy-picker">
+      <h4>Create or load an export profile</h4>
+      <p>A preset fills field rules; it does not approve them. Enter the responsible person or team and the policy revision, then review and confirm.</p>
+      <button type="button" data-caps-export-layout="caps-30">30-column export preset</button>
+      <button type="button" data-caps-export-layout="caps-28">28-column export preset</button>
+      <div id="caps-policy-draft" hidden>
+        <div class="caps-map-fields">
+          <label>Profile name <input id="caps-policy-name" maxlength="160"></label>
+          <label>Approving person or team <input id="caps-policy-authority" maxlength="160"></label>
+          <label>Policy revision <input id="caps-policy-version" maxlength="80"></label>
+          <label>Export purpose <select id="caps-policy-purpose"><option value="ordinary">Ordinary CAPS export</option><option value="benchmark-provisional">Provisional benchmark only</option></select></label>
+        </div>
+        <details><summary>Review or edit column rules</summary>
+          <p>Allow blank accepts only an explicit not-applicable or null value. It never fills or accepts an unmapped value.</p>
+          <div class="caps-policy-table"><table>
+            <thead><tr><th scope="col">CAPS column</th><th scope="col">Value type</th><th scope="col">Verified unit</th><th scope="col">Allow blank</th></tr></thead>
+            <tbody id="caps-policy-fields"></tbody>
+          </table></div>
+        </details>
+        <p><label><input type="checkbox" id="caps-policy-confirm"> I reviewed these rules and am authorized to use them for the selected purpose.</label></p>
+        <button type="button" id="caps-policy-download">Download approved profile JSON</button>
+      </div>
+      <p><label>Or load an approved export profile <input type="file" accept=".json" id="caps-typed-policy"></label></p>
+      <p id="caps-policy-status" role="status"></p>
+    </div>
     <button type="button" id="caps-typed-prepare">Check exportable rows</button>
     <p id="caps-typed-state" role="status">Run explicit mapping first.</p>
     <button type="button" id="caps-typed-csv" disabled>Download mapped CSV</button>
@@ -318,6 +344,7 @@
   </details>
 </template>
 <script src="js/caps_typed_export.js"></script>
+<script src="js/caps_export_profile_ui.js"></script>
 <script src="js/caps_typed_export_ui.js"></script>
 <script src="js/docx_caps_workspace.js"></script>
 </body>

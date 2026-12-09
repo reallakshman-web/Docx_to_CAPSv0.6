@@ -25,3 +25,11 @@ The suggested rule comes from uniquely labeled preserved cells or a `caps-select
 - **Export and verify:** Word transfer review. Yellow = HTML content not fully transferred to CAPS; green = content traced to an actual downloaded CSV/XLSX; magenta (pink) = a visible location for something omitted from HTML. An export made from a reconstructed DOCX requires its exact original source links to mark a separate original Word file.
 
 The source recognizer also handles verified Native Word layouts with split nominal-diameter headings, multi-column run/branch or range tables, and separate bolt or thermowell title/header tables. Range layouts still ask for the run DN series if one is not stated. Selections remain editable and auditable.
+
+### Defaults and export
+
+The CAPS layout starts at **30 columns**. An explicit 28-column selection, approved class-profile import, or exact-source preset can still change it. Class input drafts are remembered in the same browser for this app; they are not applied automatically on reload. Clear them with **Clear remembered class values**.
+
+**Continue to export** opens Step 3 even when there is no current mapping, and explains the required next action. With a current mapping, choose an approved export profile, **Check exportable rows**, then **Download mapped CSV**. If none pass, download the audit to see why.
+
+If you do not have an export profile yet, choose **30-column export preset** or **28-column export preset** in Step 3. Enter the responsible person or team and a policy revision, review or edit the types, units, and explicit blank rules, and confirm your approval. Then check rows and download. Save the profile JSON for reuse; a preset alone is not an approval, and benchmark policies and output remain provisional.

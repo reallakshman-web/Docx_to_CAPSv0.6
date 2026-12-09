@@ -116,6 +116,7 @@ const CapsMappingUI = (() => {
         if(e.target.name)suggestedFields.delete(e.target.name);
         if(e.target.closest('#caps-class-fields')||e.target.id==='caps-class-enabled'){
             ++profileLoad;saved.length=0;showSaved();
+            if(e.target.name&&classKeys.includes(e.target.name))rememberClass();
         }
         changed();
     });
@@ -191,7 +192,6 @@ const CapsMappingUI = (() => {
         }
         clearSuggested();
         named('profile').value=rule.profile||picker||'caps-30';
-        if(!rule.profile&&!picker)suggestedFields.add('profile');
         named('sourceMode').value=rule.mode;
         if(rule.mode==='bolt')named('variantSource').value=rule.variantSource||'column';
         table.value=rule.tableId;
@@ -257,6 +257,36 @@ const CapsMappingUI = (() => {
             presetResult.textContent=recipes.length+' exact-source presets loaded. Choose a preset icon.';
         }catch(e){if(attempt===recipeAttempt)presetResult.textContent=e.message;}
     };
+    const classKeys=['classId','classRevision','classAuthority','classVersion','classCa','classCaPlaces','ratingValue'];
+    const classStore='doc2table:caps-class-draft:v1:'+new URL('.',document.baseURI).pathname;
+    const classMemory=$('caps-class-memory-status'),classForget=$('caps-class-forget');
+    function rememberClass(){
+        const values=Object.fromEntries(classKeys.map(key=>[key,value(key)]));
+        try{
+            if(Object.values(values).some(Boolean)){
+                localStorage.setItem(classStore,JSON.stringify(values));
+                classForget.hidden=false;
+                classMemory.textContent='Remembered in this browser. Check class and revision before applying to another document.';
+            }else{
+                localStorage.removeItem(classStore);classForget.hidden=true;classMemory.textContent='';
+            }
+        }catch{classMemory.textContent='Browser storage is unavailable. The values still work for this session.';}
+    }
+    function restoreClass(){
+        try{
+            const values=JSON.parse(localStorage.getItem(classStore)||'null');
+            if(!values||!classKeys.some(key=>typeof values[key]==='string'&&values[key]))return;
+            for(const key of classKeys)if(typeof values[key]==='string')named(key).value=values[key];
+            classForget.hidden=false;
+            classMemory.textContent='Last class values restored. Enable Apply explicit class values only if they match this document.';
+        }catch{}
+    }
+    classForget.onclick=()=>{
+        ++profileLoad;
+        for(const key of classKeys)named(key).value='';
+        $('caps-class-enabled').checked=false;
+        saved.length=0;showSaved();updateLayout();refreshBindings();changed();rememberClass();
+    };
     function activeProfile(){
         if(!$('caps-class-enabled').checked)return null;
         const places=value('classCaPlaces');
@@ -286,10 +316,10 @@ const CapsMappingUI = (() => {
                 named(k).value=v??'';
             }
             $('caps-class-enabled').checked=true;
-            saved.length=0;showSaved();updateLayout();refreshBindings();changed();
+            saved.length=0;showSaved();updateLayout();refreshBindings();changed();rememberClass();
         }catch(error){if(token===profileLoad)fail(error);}
     };
-    updateLayout();refreshPresets();
+    restoreClass();updateLayout();refreshPresets();
 
     document.addEventListener('word-preservation-invalidated',()=>{
         if(liveRun) {
