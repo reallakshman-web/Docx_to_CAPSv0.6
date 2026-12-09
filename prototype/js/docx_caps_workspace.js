@@ -21,7 +21,7 @@
       </section>
       <section id="conversion-map" class="conversion-step">
         <h3 tabindex="-1">2. Map the tables to CAPS</h3>
-        <p>Select the table layout and fields. Confirm class values rather than copying assumptions from another workbook.</p>
+        <p>Load a Word source, then choose a preset. Only fields supported by that source are filled.</p>
         <div id="conversion-map-slot"></div>
         <button type="button" id="conversion-export-next" disabled>Continue to export</button>
       </section>
@@ -66,6 +66,9 @@
     $('conversion-continue').onclick=()=>{$('caps-map-use-current').click();go('conversion-map');};
     $('conversion-export-next').onclick=()=>go('conversion-export');
     for(const link of root.querySelectorAll('.conversion-steps a'))link.addEventListener('click',e=>{
-        e.preventDefault();go(link.getAttribute('href').slice(1));
+        e.preventDefault();
+        const section=link.getAttribute('href').slice(1);
+        if(section==='conversion-map'&&WordPreservationUI.selected())$('caps-map-use-current').click();
+        go(section);
     });
 })();

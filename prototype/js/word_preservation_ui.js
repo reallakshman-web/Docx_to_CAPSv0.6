@@ -6,7 +6,7 @@ const WordPreservationUI = (() => {
     const filter=$('word-preserve-filter'), search=$('word-preserve-search'), result=$('word-preserve-results');
     const actions=['word-preserve-html','word-preserve-audit','word-preserve-docx'].map($);
     const pageSize=50;
-    let version=0, current=null, offset=0, selectedFile=fileInput.files[0];
+    let version=0, current=null, offset=0, selectedFile=fileInput.files[0], pending=null;
     const download=(name,data,type)=>{
         const anchor=document.createElement('a'), url=URL.createObjectURL(new Blob([data],{type}));
         anchor.href=url;anchor.download=name;anchor.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
@@ -114,12 +114,16 @@ const WordPreservationUI = (() => {
         status.textContent='Choose a DOCX, then convert its structure.';
         document.dispatchEvent(new Event('word-preservation-invalidated'));
     }
-    fileInput.addEventListener('change',()=>{selectedFile=fileInput.files[0];invalidate();});
+    const select=file=>{
+        selectedFile=file;invalidate();
+        document.dispatchEvent(new Event('word-preservation-file'));
+    };
+    fileInput.addEventListener('change',()=>select(fileInput.files[0]));
     document.body.addEventListener('drop',e=>{
         const candidate=e.dataTransfer?.files?.[0];
-        if (candidate && /\.docx$/i.test(candidate.name)) {selectedFile=candidate;invalidate();}
+        if (candidate && /\.docx$/i.test(candidate.name)) select(candidate);
     },true);
-    button.onclick=async ()=>{
+    async function convertSelected(){
         const original=selectedFile;
         if (!original || !original.name.toLowerCase().endsWith('.docx')) {
             status.textContent='Choose a .docx file above first.';return;
@@ -145,7 +149,18 @@ const WordPreservationUI = (() => {
         } catch (error) {
             if (token===version) status.textContent='Conversion failed: '+error.message;
         } finally {if (token===version) button.disabled=false;}
-    };
+    }
+    function prepare(){
+        if(current)return Promise.resolve(current);
+        if(pending&&pending.file===selectedFile)return pending.promise;
+        const entry={file:selectedFile};
+        entry.promise=convertSelected().then(()=>entry.file===selectedFile?current:null).finally(()=>{
+            if(pending===entry)pending=null;
+        });
+        pending=entry;
+        return entry.promise;
+    }
+    button.onclick=()=>prepare();
     actions[0].onclick=()=>{if(current)download(current.name+'-structure.html',current.converted.html,'text/html;charset=utf-8');};
     actions[1].onclick=()=>{if(current)download(current.name+'-audit.json',JSON.stringify(current.report,null,2),'application/json');};
     actions[2].onclick=async ()=>{
@@ -173,5 +188,5 @@ const WordPreservationUI = (() => {
     $('word-preserve-prev').onclick=()=>{offset-=pageSize;refresh();};
     $('word-preserve-next').onclick=()=>{offset+=pageSize;refresh();};
     invalidate();
-    return {get:()=>current};
+    return {get:()=>current,prepare,selected:()=>selectedFile};
 })();
