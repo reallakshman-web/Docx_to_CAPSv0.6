@@ -17,6 +17,12 @@ const CapsTypedExport = (() => {
                 throw Error('MESC must be an identifier; Size 1 (DN) must be an integer in DN.');
         });
     }
+    function validatePolicy(spec) {
+        const columns=CapsExplicit.profiles[spec?.profile];
+        if(!Array.isArray(columns))throw Error('Choose a supported CAPS export layout.');
+        checkPolicy(spec,columns,spec.profile);
+        return spec;
+    }
     const wellFormedText=s=>typeof s==='string'&&!illegalXml.test(s)&&s.length<=32767;
     function validScalar(value,type){
         if (type==='identifier') return wellFormedText(value)&&value.trim().length>0;
@@ -30,6 +36,8 @@ const CapsTypedExport = (() => {
         if(preview?.schema!=='caps-explicit-preview/v1')throw Error('Run current explicit mapping first.');
         if(typeof raw!=='string'||raw.length>1048576)throw Error('Export profile exceeds the allowed size.');
         const spec=JSON.parse(raw);
+        if(spec?.schema==='caps-export/v1'&&spec.profile!==preview.profile)
+            throw Error('Export profile layout does not match the current CAPS mapping. Choose the matching 30- or 28-column profile.');
         checkPolicy(spec,preview.columns,preview.profile);
         const provisional=preview.db?.basis==='benchmark-provisional';
         if(provisional!==(spec.basis==='benchmark-provisional'))
@@ -166,5 +174,5 @@ const CapsTypedExport = (() => {
             }).join('')+'</row>').join('')+'</sheetData></worksheet>');
         return zip.generateAsync({type:'uint8array',compression:'DEFLATE'});
     }
-    return {prepare,csv,xlsx,wordTransferEvidence,linkOriginalWord};
+    return {validatePolicy,prepare,csv,xlsx,wordTransferEvidence,linkOriginalWord};
 })();

@@ -23,11 +23,14 @@
         <h3 tabindex="-1">2. Map the tables to CAPS</h3>
         <p>Load a Word source, then choose a preset. Only fields supported by that source are filled.</p>
         <div id="conversion-map-slot"></div>
-        <button type="button" id="conversion-export-next" disabled>Continue to export</button>
+        <p id="conversion-export-readiness" role="status"></p>
+        <button type="button" id="conversion-export-next">Continue to export</button>
       </section>
       <section id="conversion-export" class="conversion-step">
         <h3 tabindex="-1">3. Export and verify</h3>
         <p>Review the eligible rows and download CSV or XLSX, then download the Word transfer review. Yellow means preserved in HTML but not fully exported to CAPS; green means traced to the exported file; pink flags Word content that did not reach HTML.</p>
+        <p id="conversion-export-guide" role="status"></p>
+        <button type="button" id="conversion-back-map" hidden>Back to mapping</button>
         <div id="conversion-export-slot"></div>
       </section>`;
     const panes=[
@@ -53,22 +56,37 @@
             else entry.pane.open=entry.wasOpen;
         }
     });
-    const go=section=>$(section).querySelector('h3').focus();
+    function go(section){
+        const heading=$(section).querySelector('h3');
+        heading.focus({preventScroll:true});
+        heading.scrollIntoView({block:'start'});
+    }
+    function goExport(){
+        $('conversion-export-slot').querySelector('details').open=true;
+        sync();
+        go('conversion-export');
+    }
     $('conversion-open').onclick=()=>$('fileInput').click();
     const sourceReady=$('word-preserve-html'), previewReady=$('caps-map-evidence');
     const sync=()=>{
         $('conversion-continue').disabled=sourceReady.disabled;
-        $('conversion-export-next').disabled=previewReady.disabled;
+        const ready=!!CapsMappingUI.get();
+        $('conversion-export-readiness').textContent=ready?'Mapping ready for export review.':
+            'No current mapping. Convert a section first to make its rows available for export.';
+        $('conversion-export-guide').textContent=ready?'Create or load an approved export profile, then check rows and download.':
+            'No current mapping. Go back to Step 2 and select Convert this section to CAPS.';
+        $('conversion-back-map').hidden=ready;
     };
     const observer=new MutationObserver(sync);
     for(const button of [sourceReady,previewReady]) observer.observe(button,{attributes:true,attributeFilter:['disabled']});
     sync();
     $('conversion-continue').onclick=()=>{$('caps-map-use-current').click();go('conversion-map');};
-    $('conversion-export-next').onclick=()=>go('conversion-export');
+    $('conversion-export-next').onclick=goExport;
+    $('conversion-back-map').onclick=()=>go('conversion-map');
     for(const link of root.querySelectorAll('.conversion-steps a'))link.addEventListener('click',e=>{
         e.preventDefault();
         const section=link.getAttribute('href').slice(1);
         if(section==='conversion-map'&&WordPreservationUI.selected())$('caps-map-use-current').click();
-        go(section);
+        if(section==='conversion-export')goExport();else go(section);
     });
 })();

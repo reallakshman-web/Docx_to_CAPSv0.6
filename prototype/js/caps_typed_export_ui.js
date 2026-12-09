@@ -27,21 +27,29 @@
         buttons.forEach(b=>b.disabled=true);wordButton.disabled=true;originalStatus.textContent='';refreshOriginal();
         message.textContent='Run explicit mapping, then apply the current export profile.';
     };
-    policy.onchange=remove;
+    const profileEditor=CapsExportProfileUI.attach(panel,remove);
+    policy.onchange=()=>{profileEditor.useFile();remove();};
     document.addEventListener('caps-mapping-invalidated',remove);
     $('caps-typed-prepare').onclick=async ()=>{
         remove();const attempt=generation;
         try {
             const preview=CapsMappingUI.get(), file=policy.files[0];
-            if(!preview||!file)throw Error('Run explicit mapping and choose an authority-approved export profile.');
-            if(file.size>1048576)throw Error('Export profile exceeds the allowed size.');
-            const evidence=await CapsTypedExport.prepare(preview,await file.text());
+            if(!preview)throw Error('No current mapping. Convert a section in Step 2 before checking exportable rows.');
+            let raw;
+            if(profileEditor.active())raw=profileEditor.serialize();
+            else {
+                if(!file)throw Error('Choose an approved export profile for the current CAPS layout, or create one from a preset above.');
+                if(file.size>1048576)throw Error('Export profile exceeds the allowed size.');
+                raw=await file.text();
+            }
+            const evidence=await CapsTypedExport.prepare(preview,raw);
             if(attempt!==generation||preview!==CapsMappingUI.get())return;
             pending={preview,evidence};wordButton.disabled=!matchingWord(pending);refreshOriginal();
             message.textContent=evidence.accepted.length+' rows exportable · '+evidence.rejected.length+' rejected · '+
                 evidence.issues.length+' source issues · '+evidence.unclassifiedTables.length+' unmapped tables. '+
                 (evidence.provisional?'Provisional benchmark output, not approved for production. ':'')+
-                (evidence.partial?'Partial output, not a complete conversion.':'Selected scope accounted for.');
+                (evidence.partial?'Partial output, not a complete conversion. ':'Selected scope accounted for. ')+
+                (evidence.accepted.length?'CSV and XLSX are ready to download.':'No CSV or XLSX is available. Download the export audit to see why rows were skipped.');
             buttons[0].disabled=buttons[1].disabled=!evidence.accepted.length;
             buttons[2].disabled=false;
         }catch(error){if(attempt===generation)message.textContent=error.message;}

@@ -61,3 +61,11 @@
 .caps-map-fields label:not([hidden]){min-width:0}
 .caps-map-fields select,.caps-map-fields input{max-width:100%}
 #caps-map-form[hidden]{display:none}
+
+.caps-policy-picker{border:1px solid var(--border);border-radius:8px;padding:.75rem;margin:.65rem 0}
+.caps-policy-picker h4,.caps-policy-picker p{margin:.35rem 0}
+.caps-policy-picker button[aria-pressed="true"]{outline:2px solid #89afff;outline-offset:1px}
+.caps-policy-table{overflow:auto;max-height:22rem}
+.caps-policy-table table{width:100%;border-collapse:collapse}
+.caps-policy-table th,.caps-policy-table td{padding:.32rem .45rem;text-align:start;border-bottom:1px solid var(--border)}
+.caps-policy-table input[type=text]{max-width:5rem}
