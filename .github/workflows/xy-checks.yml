@@ -31,3 +31,6 @@ jobs:
       - run: node tests/xy_integration_browser.cjs
         env:
           XY_SITE_ROOT: .pages-site
+      - run: node tests/caps_matrix_presets_browser.cjs
+        env:
+          XY_SITE_ROOT: .pages-site

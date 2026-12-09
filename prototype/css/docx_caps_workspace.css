@@ -12,6 +12,16 @@
 #tab-docx-caps input,#tab-docx-caps select{max-width:100%;min-width:0}
 #tab-docx-caps h3{scroll-margin-block:1rem}
 
+.matrix-presets{width:100%;margin:0 0 .85rem;padding:.7rem;border:1px solid var(--border);border-radius:8px;box-sizing:border-box}
+.matrix-presets h4{color:var(--text-bright);margin:0 0 .4rem}
+.matrix-presets p{color:var(--text-muted);margin:.25rem 0 .6rem;line-height:1.4}
+.matrix-preset-grid{display:flex;flex-wrap:wrap;gap:.4rem}
+#caps-map-form .matrix-preset{display:inline-flex;align-items:center;gap:.35rem;padding:.42rem .55rem;color:var(--text);background:var(--bg-surface);border:1px solid var(--border);border-radius:6px;line-height:1.25;text-align:start;max-width:100%}
+#caps-map-form .matrix-preset svg{width:19px;height:19px;flex:none}
+#caps-map-form .matrix-preset[aria-pressed="true"]{background:#24375b;color:#e2ebff;border-color:#89afff}
+#caps-map-form .matrix-preset:focus-visible{outline:2px solid #89afff;outline-offset:2px}
+.matrix-presets #caps-matrix-preset-help{margin:.6rem 0 0}
+
 .word-audit-frame{margin-top:1rem;padding:.85rem;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text)}
 .word-audit-frame h4{margin:0 0 .7rem;color:var(--text-bright)}
 .word-audit-controls,.word-audit-footer{display:flex;gap:.7rem;flex-wrap:wrap;align-items:center;justify-content:space-between}
