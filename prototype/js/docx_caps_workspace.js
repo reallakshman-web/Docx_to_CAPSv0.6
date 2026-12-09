@@ -133,6 +133,8 @@
     const recommend=(label,action)=>{recommendation=action;$('conversion-recommended').textContent=label;};
     $('conversion-recommended').onclick=()=>recommendation?.();
     const sync=()=>{
+        // Legacy tabs temporarily own the controls; reconcile when this workspace remounts.
+        if(!mounted)return;
         $('conversion-continue').disabled=sourceReady.disabled;
         const preview=CapsMappingUI.get(),ready=!!preview;
         const gaps=renderDataCheck(preview), state=CapsMappingUI.progress(), csv=$('caps-typed-csv'), audit=$('caps-typed-audit');
