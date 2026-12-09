@@ -197,11 +197,18 @@
 <details id="caps-explicit-panel" class="xy-panel" style="margin:1rem">
   <summary>Explicit CAPS mapping · DN/MESC matrix</summary>
   <p>Map physical rows and columns from structured Word HTML. No column guessing, padding or fuzzy database matches. This is a preview, not a CAPS import file.</p>
-  <button type="button" id="caps-map-use-current">Use current structured Word run</button>
-  <label>Structured HTML <input type="file" id="caps-map-html" accept=".html"></label>
-  <label>Matching audit JSON <input type="file" id="caps-map-audit" accept=".json"></label>
-  <button type="button" id="caps-map-load">Load matching files</button>
-  <form id="caps-map-form">
+  <section class="caps-source-card" aria-labelledby="caps-source-heading">
+    <h4 id="caps-source-heading">Word source for CAPS</h4>
+    <p id="caps-source-state" role="status">Choose a Word document to find tables and fill a preset.</p>
+    <button type="button" id="caps-map-choose-word">Choose DOCX and load tables</button>
+    <button type="button" id="caps-map-use-current" hidden>Use already selected DOCX</button>
+    <details><summary>Import prepared HTML and audit instead</summary>
+      <label>Structured HTML <input type="file" id="caps-map-html" accept=".html"></label>
+      <label>Matching audit JSON <input type="file" id="caps-map-audit" accept=".json"></label>
+      <button type="button" id="caps-map-load">Load matching files</button>
+    </details>
+  </section>
+  <form id="caps-map-form" hidden>
     <fieldset><legend>Piping class profile (optional)</legend>
       <label><input type="checkbox" id="caps-class-enabled"> Apply explicit class values</label>
       <label>Load saved class profile <input type="file" id="caps-class-import" accept=".json"></label>
@@ -229,6 +236,9 @@
         <label id="caps-preset-section-label" hidden>Matching section <select id="caps-preset-section"></select></label>
         <p id="caps-preset-result" role="status"></p>
       </div>
+      <details id="caps-matrix-settings" open>
+        <summary>View or edit mapping fields</summary>
+        <div class="caps-map-fields">
       <label>CAPS layout <select required name="profile" id="caps-map-profile"><option value="">Choose layout</option><option value="caps-30">30 columns</option><option value="caps-28">28 columns (no Ca in or Rating)</option></select></label>
       <label>Source layout <select name="sourceMode"><option value="matrix">Single-DN suffix matrix</option><option value="pair">Run and branch DN</option><option value="range">Branch and run range</option><option value="bolt">Bolt set</option><option value="thermowell">Thermowell lengths</option><option value="assembly">Assembly uses</option></select></label>
       <label>Family for this table <input name="family" size="8"></label>
@@ -263,6 +273,8 @@
       <label data-mode="thermowell" hidden>Stem length (mm) column <input name="stemLengthColumn" type="number" min="1" step="1" required disabled style="width:5em"></label>
       <label data-mode="assembly" hidden>Use quantity column <input name="useQuantityColumn" type="number" min="1" step="1" required disabled style="width:5em"></label>
       <label>Exact not-applicable marker (leave blank if none) <input name="marker" type="text" size="5"></label>
+        </div>
+      </details>
     </fieldset>
     <p><label>Versioned DB snapshot (optional) <input type="file" id="caps-map-db" accept=".json"></label></p>
     <div id="caps-map-bindings"></div>

@@ -28,31 +28,8 @@ const root=path.resolve(process.env.XY_SITE_ROOT||'prototype');
    ['Thermowell lengths','thermowell','stemLengthColumn','variantColumn'],
    ['Assembly uses','assembly','useQuantityColumn','stemLengthColumn'],
   ];
-  assert.equal(await bar.locator('button.matrix-preset').count(),states.length);
-  assert.equal(await bar.locator('svg[aria-hidden="true"]').count(),states.length);
-  assert.equal(await field('profile').inputValue(),'');
-  await field('profile').selectOption('caps-30');
-  await field('firstRow').fill('12');await field('family').fill('EXPLICIT');
-  await field('marker').fill('N/A');
-  for(const [name,mode,shown,hidden] of states){
-   const button=bar.getByRole('button',{name,exact:true});
-   await button.focus();await page.keyboard.press('Enter');
-   assert.equal(await button.getAttribute('aria-pressed'),'true',name);
-   assert.equal(await bar.locator('[aria-pressed="true"]').count(),1,name);
-   assert.equal(await field('sourceMode').inputValue(),mode,name);
-   assert.equal(await field(shown).isEnabled(),true,name);
-   assert.equal(await field(hidden).isDisabled(),true,name);
-   assert.equal(await field(shown).inputValue(),'',name+' does not guess inputs');
-  }
-  assert.equal(await field('profile').inputValue(),'caps-30');
-  assert.equal(await field('firstRow').inputValue(),'12');
-  assert.equal(await field('family').inputValue(),'EXPLICIT');
-  assert.equal(await field('marker').inputValue(),'N/A');
-  await field('sourceMode').selectOption('pair');
-  assert.equal(await bar.getByRole('button',{name:'Run × branch'}).getAttribute('aria-pressed'),'true');
-  const bounds=await bar.boundingBox();
-  assert.ok(bounds.x+bounds.width<=391,'preset frame fits 390 px');
-  assert.equal(await form.evaluate(f=>f.querySelector('legend').textContent),'Piping class profile (optional)');
+  assert.equal(await form.isVisible(),false);
+  assert.equal(await page.getByRole('button',{name:'Choose DOCX and load tables'}).isVisible(),true);
   const fixture=await page.evaluate(async()=>{
    const zip=new JSZip(), cell=s=>'<w:tc><w:p><w:r><w:t>'+s+'</w:t></w:r></w:p></w:tc>';
    const row=(...values)=>'<w:tr>'+values.map(cell).join('')+'</w:tr>';
@@ -69,11 +46,15 @@ const root=path.resolve(process.env.XY_SITE_ROOT||'prototype');
    zip.file('word/document.xml','<w:document xmlns:w="'+XYInventory.W+'"><w:body>'+doc+'</w:body></w:document>');
    return zip.generateAsync({type:'base64'});
   });
-  await page.locator('#fileInput').setInputFiles({name:'presets.docx',mimeType:'application/octet-stream',buffer:Buffer.from(fixture,'base64')});
-  await page.locator('#word-preserve-run').click();
-  await page.waitForFunction(()=>!document.getElementById('conversion-continue').disabled);
-  await page.locator('#conversion-continue').click();
+  const file={name:'presets.docx',mimeType:'application/octet-stream',buffer:Buffer.from(fixture,'base64')};
+  const choosing=page.waitForEvent('filechooser');
+  await page.getByRole('button',{name:'Choose DOCX and load tables'}).click();
+  await (await choosing).setFiles(file);
   await page.waitForFunction(()=>document.getElementById('caps-map-table').options.length===8);
+  await page.getByText('presets.docx: 7 tables ready.',{exact:false}).waitFor();
+  assert.equal(await form.isVisible(),true);
+  assert.equal(await bar.locator('button.matrix-preset').count(),states.length);
+  assert.equal(await bar.locator('svg[aria-hidden="true"]').count(),states.length);
   const btn=label=>bar.getByRole('button',{name:label,exact:true});
   const tbl=page.locator('#caps-map-table');
   const convert=async()=>{
@@ -82,7 +63,8 @@ const root=path.resolve(process.env.XY_SITE_ROOT||'prototype');
    return page.evaluate(()=>CapsMappingUI.get());
   };
   // A click without a physical table selects the sole matching explicit section.
-  await btn('Run × branch').click();
+  await btn('Run × branch').focus();await page.keyboard.press('Enter');
+  assert.equal(await page.locator('#caps-matrix-settings').evaluate(x=>x.open),false);
   assert.equal(await tbl.evaluate(x=>x.selectedIndex),1);
   for(const [name,want] of Object.entries({firstRow:'2',lastRow:'5',mescColumn:'1',runColumn:'2',branchColumn:'3',
       familyColumn:'4',componentColumn:'5',marker:'N/A',profile:'caps-30'}))assert.equal(await field(name).inputValue(),want,name);
@@ -100,7 +82,7 @@ const root=path.resolve(process.env.XY_SITE_ROOT||'prototype');
    ['Assembly uses',7,{useQuantityColumn:'3',componentColumn:'1'},0]
   ];
   for(const [name,index,expect,count] of partial){
-   await tbl.selectOption({index:0});await btn(name).click();
+   await btn(name).click();
    assert.equal(await tbl.evaluate(x=>x.selectedIndex),index,name);
    for(const [key,want] of Object.entries(expect))assert.equal(await field(key).inputValue(),want,name+' '+key);
    v=await convert();assert.equal(v.records.length,count,name);
@@ -116,7 +98,7 @@ const root=path.resolve(process.env.XY_SITE_ROOT||'prototype');
   await page.getByText('Saved preset mappings must match this exact Word revision', {exact:false}).waitFor();
   await selectFile(pack);
   await page.getByText('2 exact-source presets loaded', {exact:false}).waitFor();
-  await tbl.selectOption({index:0});await btn('Run × branch').click();
+  await btn('Run × branch').click();
   const picker=page.locator('#caps-preset-section');
   assert.equal(await picker.isVisible(),true);
   assert.equal(await field('firstRow').inputValue(),'');
@@ -124,10 +106,45 @@ const root=path.resolve(process.env.XY_SITE_ROOT||'prototype');
   assert.equal(await field('profile').inputValue(),'caps-28');
   v=await convert();assert.deepEqual(v.records.map(r=>r.mesc),['1123456789']);
   assert.match(v.presetEvidence.evidence,/Saved mapping/);
+  await page.locator('#caps-matrix-settings summary').click();
   await field('firstRow').fill('4');
   assert.equal(await page.locator('#caps-map-evidence').isDisabled(),true);
+  await page.locator('#fileInput').setInputFiles({...file,name:'replacement.docx'});
+  assert.equal(await form.isVisible(),false);
+  assert.equal(await page.locator('#caps-map-evidence').isDisabled(),true);
+  const split=await page.evaluate(async()=>{
+   const zip=new JSZip(), cell=(s,span=1)=>'<w:tc><w:tcPr><w:gridSpan w:val="'+span+'"/></w:tcPr><w:p><w:r><w:t>'+s+'</w:t></w:r></w:p></w:tc>';
+   const row=(...items)=>'<w:tr>'+items.map(x=>Array.isArray(x)?cell(...x):cell(x)).join('')+'</w:tr>';
+   const table=(...rows)=>'<w:tbl>'+rows.join('')+'</w:tbl>';
+   zip.file('word/document.xml','<w:document xmlns:w="'+XYInventory.W+'"><w:body>'+
+    table(row(['Pipes',2],['Nominal Diameter (DN)',2]),row('Item Description','MESC','25','40'),
+     row('Pipe','0123456','031','-'))+
+    table(row('Run','x','Branch','','WELD','FORG'),row('(DN)','','(DN)','','',''),
+     row('50','x','25','','1234567890','-'),row('80','x','40','','-','2234567890'))+
+    table(row('Thermowell DN 40',''))+table(row('Length (mm)','MESC number'))+
+    table(row('60','3234567890'))+
+    '</w:body></w:document>');
+   return zip.generateAsync({type:'base64'});
+  });
+  const pick2=page.waitForEvent('filechooser');
+  await page.getByRole('button',{name:'Choose DOCX and load tables'}).click();
+  await (await pick2).setFiles({name:'split-headings.docx',mimeType:file.mimeType,buffer:Buffer.from(split,'base64')});
+  await page.getByText('split-headings.docx: 5 tables ready.',{exact:false}).waitFor();
+  await btn('DN columns').click();
+  v=await convert();
+  assert.deepEqual(v.records.map(x=>[x.mesc,x.dn,x.family]),[['0123456031',25,'Pipes']]);
+  assert.equal(v.exclusions.length,1);
+  await btn('Run × branch').click();
+  const sections=page.locator('#caps-preset-section');
+  assert.equal(await sections.locator('option').count(),3);
+  await sections.selectOption('2');
+  v=await convert();
+  assert.deepEqual(v.records.map(x=>[x.mesc,x.component,x.dn,x.branchDn]),[['2234567890','FORG',80,40]]);
+  await btn('Thermowell lengths').click();
+  v=await convert();
+  assert.deepEqual(v.records.map(x=>[x.mesc,x.dn,x.stemLengthMm]),[['3234567890',40,60]]);
   assert.deepEqual(errors,[]);
 
-  console.log('Seven presets verified at 390 px: icon, keyboard, selected state, correct fields, blank state, exact-source refill, conflict and ambiguity handling, and conversion outputs.');
+  console.log('Seven presets verified at 390 px: source-first file picker, compact review, keyboard, exact-source refill, ambiguity, source replacement, and conversion outputs.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

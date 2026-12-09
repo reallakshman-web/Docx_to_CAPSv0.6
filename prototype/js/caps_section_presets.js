@@ -53,12 +53,15 @@ const CapsSectionPresets = (() => {
             return {rule,evidence:'Saved mapping for this exact Word file'};
         });
     }
+    const grids=new WeakMap();
+    function inspect(source,table){
+        if(!grids.has(source))grids.set(source,new Map());
+        const byTable=grids.get(source);
+        if(!byTable.has(table.id))byTable.set(table.id,CapsExplicit.inspect(source,table));
+        return byTable.get(table.id);
+    }
     function detect(source,mode,variant){
-        const inspected=new Map();
-        const grid=t=>{
-            if(!inspected.has(t.id))inspected.set(t.id,CapsExplicit.inspect(source,t));
-            return inspected.get(t.id);
-        };
+        const grid=t=>inspect(source,t);
         const candidates=[];
         const role=(row,key)=>{
             const found=row.map((c,i)=>aliases[key].test(phrase(c.text))?i+1:0).filter(Boolean);
@@ -169,5 +172,75 @@ const CapsSectionPresets = (() => {
         }
         return candidates;
     }
-    return {detect,given,numeric};
+    function detectNative(source,mode,variant){
+        if(mode==='assembly'||(mode==='bolt'&&variant!=='heading'))return [];
+        const result=[], owner=t=>t.table.parentElement.closest('[data-source-id]');
+        const same=(a,b)=>b&&a.part===b.part&&owner(a)===owner(b);
+        const n=(row,i)=>row[i]?.text??null;
+        const at=t=>inspect(source,t);
+        function add(table,rows,rule,tokenColumns,note){
+            const data=rows.slice(rule.firstRow-1,rule.lastRow);
+            const markers=[...new Set(data.flatMap(row=>tokenColumns.map(c=>n(row,c-1))).filter(marker))];
+            if(markers.length>1)return;
+            result.push({rule:{mode,tableId:table.id,...rule,...(markers.length?{marker:markers[0]}:{})},evidence:note});
+        }
+        for(let i=0;i<source.tables.length;i++){
+            const table=source.tables[i];
+            const rows=at(table);if(!rows.length)continue;
+            const h0=rows[0], h1=rows[1]||[];
+            const data=rows.slice(2);
+            if(mode==='matrix'&&h0.length===2&&/^nominal diameter dn$/.test(phrase(h0[1].heading))&&
+                phrase(n(h1,0))==='item description'&&phrase(n(h1,1))==='mesc'&&h1.length>2&&
+                h1.slice(2).every(c=>dn(c.text))&&new Set(h1.slice(2).map(c=>+c.text)).size===h1.length-2){
+                const codes=h1.slice(2).map((_,ix)=>ix+3),widths=new Set(), family=h0[0].heading?.trim();
+                for(const row of data)for(const column of codes){
+                    const prefix=n(row,1), suffix=n(row,column-1);
+                    if(/^\d+$/.test(prefix??'')&&/^\d+$/.test(suffix??'')&&prefix.length+suffix.length===10)
+                        widths.add(suffix.length);
+                }
+                if(widths.size===1)add(table,rows,{headerRow:2,firstRow:3,lastRow:rows.length,prefixColumn:2,
+                    firstSizeColumn:3,lastSizeColumn:h1.length,suffixWidth:[...widths][0],componentColumn:1,...(family?{family}:{})},
+                    codes,'Native Word MESC / Nominal Diameter heading');
+            }
+            const pair=mode==='pair'&&['run','x','branch',''].every((s,k)=>phrase(n(h0,k))===s)&&
+                [0,2].every(k=>phrase(n(h1,k))==='dn');
+            const range=mode==='range'&&['branch','run min','-','run max',''].every((s,k)=>phrase(n(h0,k))===s)&&
+                [0,1,3].every(k=>phrase(n(h1,k))==='dn');
+            if(data.length&&(pair||range)){
+                const cols=pair?{runColumn:1,branchColumn:3}:{branchColumn:1,minColumn:2,maxColumn:4};
+                const sizes=Object.values(cols);
+                // Explicit DN axes and named component columns. Never use the separator column
+                // or a numeric-looking cell alone as an identifier.
+                if(!data.some(row=>sizes.every(c=>dn(n(row,c-1)))))continue;
+                for(let col=pair?4:5;col<h0.length;col++){
+                    if(!/^[A-Za-z][A-Za-z0-9]{1,12}$/.test(n(h0,col)??'')||phrase(n(h1,col))!==''||
+                        !data.some(row=>mesc(n(row,col)))||
+                        !data.every(row=>mesc(n(row,col))||marker(n(row,col))||n(row,col)===''))continue;
+                    add(table,rows,{...cols,firstRow:3,lastRow:rows.length,mescColumn:col+1,componentHeaderRow:1},
+                        [col+1],'Native Word '+(pair?'run and branch':'branch and run limits')+' DN headings');
+                }
+            }
+            if(mode!=='thermowell'&&!(mode==='bolt'&&variant==='heading'))continue;
+            const heading=source.tables[i-1], title=source.tables[i-2];
+            if(!same(table,heading)||!same(table,title)||heading.rows.length!==1||title.rows.length!==1)continue;
+            const headingRow=at(heading)[0], titleRow=at(title)[0], titleText=phrase(titleRow[0]?.heading);
+            const context={contextTableId:title.id,contextRow:1,contextColumn:1};
+            if(mode==='thermowell'&&/^thermowell\b.*\bdn\s*\d+\b/.test(titleText)&&
+                headingRow.length===2&&phrase(n(headingRow,0))==='length mm'&&aliases.mesc.test(phrase(n(headingRow,1)))&&
+                rows.every(row=>row.length===2&&dn(n(row,0))&&(mesc(n(row,1))||marker(n(row,1))))){
+                add(table,rows,{...context,firstRow:1,lastRow:rows.length,mescColumn:2,stemLengthColumn:1,
+                    stemHeaderTableId:heading.id,stemHeaderRow:1},[2],'Native Word thermowell title and separate length header');
+            }
+            if(mode==='bolt'&&/\bbolt\s*set\b/.test(titleText)&&headingRow.length===6&&
+                ['dn','nr','inch','x','mm'].every((s,k)=>phrase(n(headingRow,k))===s)&&aliases.mesc.test(phrase(n(headingRow,5)))&&
+                rows.every(row=>row.length===6&&dn(n(row,0))&&dn(n(row,1))&&n(row,3)==='x'&&dn(n(row,4))&&
+                    (mesc(n(row,5))||marker(n(row,5))))){
+                add(table,rows,{...context,variantSource:'heading',firstRow:1,lastRow:rows.length,pipeColumn:1,
+                    boltCountColumn:2,boltDiameterColumn:3,boltLengthColumn:5,mescColumn:6},
+                    [6],'Native Word bolt-set title and separate dimension header');
+            }
+        }
+        return result;
+    }
+    return {detect:(source,mode,variant)=>[...detect(source,mode,variant),...detectNative(source,mode,variant)],given,numeric};
 })();

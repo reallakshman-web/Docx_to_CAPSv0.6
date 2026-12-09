@@ -8,6 +8,24 @@ const CapsMappingUI = (() => {
     document.addEventListener('doc2table-view',e=>{panel.hidden=!['caps','docx-caps'].includes(e.detail);});
     const form=$('caps-map-form'), message=$('caps-map-status'), preview=$('caps-map-preview');
     const table=$('caps-map-table'), bindingArea=$('caps-map-bindings');
+    const sourceState=$('caps-source-state'), fileInput=$('fileInput'), useCurrent=$('caps-map-use-current'),
+        mappingSettings=$('caps-matrix-settings'), chooseWord=$('caps-map-choose-word');
+    let choosingWord=false, loadingWord=0;
+    function syncFileChoice(){useCurrent.hidden=!WordPreservationUI.selected();}
+    chooseWord.onclick=()=>{choosingWord=true;fileInput.click();};
+    fileInput.addEventListener('cancel',()=>{choosingWord=false;});
+    document.addEventListener('word-preservation-file',()=>{
+        syncFileChoice();
+        if(choosingWord){choosingWord=false;if(WordPreservationUI.selected())loadSource(true);return;}
+        if(loadingWord){++sourceVersion;loadingWord=0;sourceControls(null);}
+        if(!source)sourceState.textContent=WordPreservationUI.selected()
+            ?'Word file selected. Use it to find tables and start mapping.'
+            :'Choose a Word document to find tables and fill a preset.';
+    });
+    syncFileChoice();
+    form.addEventListener('invalid',e=>{
+        if(mappingSettings.contains(e.target))mappingSettings.open=true;
+    },true);
     let source=null, database=null, result=null, sourceVersion=0, dbVersion=0, liveRun=null, sourcePreset=null;
     const saved=[];
     let recipes=[], presetChoices=[], userTable='', activePreset=null, recipeAttempt=0, suggestedFields=new Set();
@@ -18,10 +36,11 @@ const CapsMappingUI = (() => {
     function clearResult(){result=null;$('caps-map-evidence').disabled=true;preview.replaceChildren();document.dispatchEvent(new Event('caps-mapping-invalidated'));}
     const changed=()=>{sourcePreset=null;clearResult();if(source)message.textContent='Ready to preview the current settings.';};
     function sourceControls(s) {
-        saved.length=0;showSaved();source=s;
+        saved.length=0;showSaved();source=s;form.hidden=!s?.tables.length;mappingSettings.open=true;
         recipes=[];++recipeAttempt;presetChoices=[];userTable='';sectionLabel.hidden=true;
         presetFile.value='';
         clearSuggested();
+        for(const key of [...CapsSectionPresets.numeric,'family','marker','runSizes'])form.elements.namedItem(key).value='';
         presetResult.textContent='';
         for(const select of [table,form.elements.contextTableId,form.elements.stemHeaderTableId]){
             select.replaceChildren();option(select,'Select a preserved table','');
@@ -30,13 +49,16 @@ const CapsMappingUI = (() => {
         changed();
     }
     async function loadSource(fromCurrent) {
+        if(fromCurrent&&source&&liveRun&&liveRun===WordPreservationUI.get())return;
         const token=++sourceVersion;
         sourceControls(null);liveRun=null;message.textContent='Reading source evidence…';
         try {
             let html,ledger,current=null;
             if(fromCurrent) {
-                current=WordPreservationUI.get();
-                if(!current)throw Error('Convert Word to structured HTML in Step 1 or Word/HTML diff first.');
+                const selected=WordPreservationUI.selected();
+                current=WordPreservationUI.get()||await WordPreservationUI.prepare();
+                if(token!==sourceVersion||selected!==WordPreservationUI.selected())return;
+                if(!current)throw Error(selected?$('word-preserve-status').textContent:'Choose a Word document first.');
                 html=current.converted.html;ledger=current.report;
             } else {
                 const hf=$('caps-map-html').files[0],af=$('caps-map-audit').files[0];
@@ -47,9 +69,13 @@ const CapsMappingUI = (() => {
             const candidate=await CapsExplicit.readSource(html,ledger);
             if(token!==sourceVersion||(current && WordPreservationUI.get()!==current))return;
             liveRun=current;sourceControls(candidate);
-            message.textContent=candidate.tables.length+' source tables loaded. Choose a preset or set the mapping manually.';
+            sourceState.textContent=candidate.tables.length
+                ? (current?current.name+'.docx: ':'')+candidate.tables.length+' tables ready. Choose a preset below.'
+                : 'No preserved tables were found. Review the Word audit or choose another document.';
+            message.textContent='';
             if(activePreset)suggest(...activePreset);
-        } catch(e){if(token===sourceVersion)fail(e);}
+        } catch(e){if(token===sourceVersion)sourceState.textContent=e.message;}
+        finally{if(loadingWord===token)loadingWord=0;}
     }
     function refreshBindings() {
         const previous=Object.fromEntries([...bindingArea.querySelectorAll('select')].map(s=>[s.dataset.capsColumn,s.value]));
@@ -70,7 +96,8 @@ const CapsMappingUI = (() => {
     $('caps-map-use-current').onclick=()=>loadSource(true);
     $('caps-map-load').onclick=()=>loadSource(false);
     for(const id of ['caps-map-html','caps-map-audit']) $(id).addEventListener('change',()=>{
-        ++sourceVersion;liveRun=null;sourceControls(null);message.textContent='Load the matching HTML and audit files.';
+        ++sourceVersion;liveRun=null;sourceControls(null);
+        sourceState.textContent=message.textContent='Load the matching HTML and audit files.';
     });
     $('caps-map-profile').onchange=()=>{updateLayout();refreshBindings();};
     $('caps-map-db').onchange=async e=>{
@@ -175,6 +202,7 @@ const CapsMappingUI = (() => {
         }
         updateLayout();refreshPresets();refreshBindings();changed();
         sourcePreset={evidence,tableId:rule.tableId,revision:source.revision};
+        mappingSettings.open=[...mappingSettings.querySelectorAll('[required]')].some(field=>!field.disabled&&!field.value);
         const missing=rule.mode==='range'&&!rule.runSizes?' Enter the run DN series before converting.':' Review the fields and click Convert this section to CAPS.';
         const t=source.tables.find(x=>x.id===rule.tableId);
         presetResult.textContent=evidence+': Table '+t.number+', rows '+rule.firstRow+' to '+rule.lastRow+'.'+missing;
@@ -264,7 +292,10 @@ const CapsMappingUI = (() => {
     updateLayout();refreshPresets();
 
     document.addEventListener('word-preservation-invalidated',()=>{
-        if(liveRun) {++sourceVersion;liveRun=null;sourceControls(null);}
+        if(liveRun) {
+            ++sourceVersion;liveRun=null;sourceControls(null);
+            sourceState.textContent='Word source changed. Load the current file to continue.';
+        }
     });
     form.onsubmit=e=>{
         e.preventDefault();clearResult();
