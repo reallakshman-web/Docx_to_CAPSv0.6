@@ -27,7 +27,7 @@
       </section>
       <section id="conversion-export" class="conversion-step">
         <h3 tabindex="-1">3. Export and verify</h3>
-        <p>Review the eligible rows and download CSV or XLSX, then download the Word transfer review. Yellow means preserved in HTML but not fully exported to CAPS; green means traced to the exported file.</p>
+        <p>Review the eligible rows and download CSV or XLSX, then download the Word transfer review. Yellow means preserved in HTML but not fully exported to CAPS; green means traced to the exported file; pink flags Word content that did not reach HTML.</p>
         <div id="conversion-export-slot"></div>
       </section>`;
     const panes=[

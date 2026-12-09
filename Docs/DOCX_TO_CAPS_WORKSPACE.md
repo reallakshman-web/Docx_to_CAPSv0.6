@@ -20,4 +20,4 @@ Seven labeled icons cover the existing source layouts: single-DN column matrix, 
 ### Which Word review should I download?
 
 - **Review Word:** Word-to-HTML review copy. Yellow = a detected change; magenta = content not converted to HTML. A conversion with no detected changes can correctly have zero yellow marks.
-- **Export and verify:** Word transfer review. Yellow = HTML content not fully transferred to CAPS; green = content traced to an actual downloaded CSV/XLSX. An export made from a reconstructed DOCX requires its exact original source links to mark a separate original Word file.
+- **Export and verify:** Word transfer review. Yellow = HTML content not fully transferred to CAPS; green = content traced to an actual downloaded CSV/XLSX; magenta (pink) = a visible location for something omitted from HTML. An export made from a reconstructed DOCX requires its exact original source links to mark a separate original Word file.

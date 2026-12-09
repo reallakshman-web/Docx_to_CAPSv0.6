@@ -166,7 +166,7 @@
         <button type="button" id="word-preserve-html" disabled>Download structured HTML</button>
         <button type="button" id="word-preserve-audit" disabled>Download full audit JSON</button>
         <button type="button" id="word-preserve-docx" disabled>Download Word-to-HTML review copy</button>
-        <p>In the review copy, pink marks content not converted and yellow marks changed content. The source stays unchanged.</p>
+        <p>In the Word-to-HTML copy, pink marks content missing from HTML and yellow marks changes detected in HTML. If no changes were detected, there will be no yellow. The source stays unchanged.</p>
         <section class="word-audit-frame" aria-labelledby="word-audit-heading">
           <h4 id="word-audit-heading">Audit status</h4>
           <div class="word-audit-controls">
@@ -290,7 +290,7 @@
     <button type="button" id="caps-typed-xlsx" disabled>Download mapped XLSX</button>
     <button type="button" id="caps-typed-audit" disabled>Download export audit</button>
     <button type="button" id="caps-typed-word-review" disabled>Download Word transfer review (yellow / green)</button>
-    <p><strong>Yellow:</strong> preserved in HTML, not fully transferred to CAPS. <strong>Green:</strong> directly traced to a downloaded CAPS export. Provisional exports remain provisional.</p>
+    <p><strong>Yellow:</strong> preserved in HTML, not fully transferred to CAPS. <strong>Green:</strong> directly traced to a downloaded CAPS export. <strong>Pink:</strong> omitted in Word-to-HTML conversion, where a visible Word location is available. Provisional exports remain provisional.</p>
     <details id="caps-original-options">
       <summary>Highlight an original Word document</summary>
       <p>If the export used the original DOCX, use Download Word transfer review above. If it used a reconstructed document, select the original DOCX and its matching source-link file below. The original is never overwritten.</p>
