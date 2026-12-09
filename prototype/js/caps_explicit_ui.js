@@ -558,7 +558,8 @@ const CapsMappingUI = (() => {
     };
     showSaved();
 
-    return {get:()=>result&&(!liveRun||WordPreservationUI.get()===liveRun)?result:null,
+    return {findSource:()=>source&&(!liveRun||WordPreservationUI.get()===liveRun)?source:null,
+        get:()=>result&&(!liveRun||WordPreservationUI.get()===liveRun)?result:null,
         progress:()=>({source:!!source?.tables.length,identity:!!source?.classIdentity,
             selected:!!table.value, catalog:!!database})};
 })();

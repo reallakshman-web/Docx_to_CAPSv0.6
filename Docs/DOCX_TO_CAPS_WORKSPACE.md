@@ -65,3 +65,18 @@ The Next step card sits by the conversion result and focuses a relevant
 control. It prioritizes missing class values, missing catalogue, unresolved
 fields, export policy, the export check, then downloads. The existing audit,
 manual bindings and partial output remain available.
+
+### Find a source or mapping result
+
+Step 2 has **Find in Word or CAPS mapping**. Search a component name, a
+complete ten-digit MESC code (including any leading zeros), or a location
+like `table 44 row 3`. The scope menu separates Word tables, mapped
+candidates, and mapping issues or assembly uses. Open a result to see
+the exact preserved Word cell and nearby rows. Find never changes which
+section will be converted. Split codes are searchable in the current
+mapping once that section has been converted.
+
+If export finds no eligible rows because the component catalogue is
+missing, Step 3 points directly to its file picker. The export audit
+remains available. An export profile sets rules; it never fills catalogue
+values.

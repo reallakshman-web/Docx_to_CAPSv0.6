@@ -73,9 +73,9 @@ const root=path.resolve(process.env.XY_SITE_ROOT||'prototype');
   await exportNext.click();assert.equal(await active(),'caps-typed-prepare');
   await page.locator('#caps-typed-prepare').click();
   await page.waitForFunction(()=>!document.getElementById('caps-typed-audit').disabled);
-  await exportNext.click();assert.equal(await active(),'caps-typed-audit');
-  assert.match(await page.locator('#conversion-export-guide').textContent(),/^0 rows/);
-  await page.locator('#conversion-export-secondary').click();assert.equal(await active(),'conversion-recommended');
+  await exportNext.click();assert.equal(await active(),'caps-map-db');
+  assert.match(await page.locator('#conversion-export-guide').textContent(),/^0 of 1 checked rows.*No component catalogue/);
+  await page.locator('#conversion-export-secondary').click();assert.equal(await active(),'caps-typed-audit');
 
   const makeCatalog=async (revision,duplicate=false)=>await page.evaluate(({revision,duplicate})=>{
     const p=CapsMappingUI.get(), r=p.records[0], columns=CapsExplicit.profiles['caps-30'];
