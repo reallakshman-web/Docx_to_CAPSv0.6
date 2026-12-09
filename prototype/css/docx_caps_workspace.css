@@ -21,6 +21,9 @@
 #caps-map-form .matrix-preset[aria-pressed="true"]{background:#24375b;color:#e2ebff;border-color:#89afff}
 #caps-map-form .matrix-preset:focus-visible{outline:2px solid #89afff;outline-offset:2px}
 .matrix-presets #caps-matrix-preset-help{margin:.6rem 0 0}
+.matrix-presets label:not([hidden]){display:block;margin-top:.55rem}
+.matrix-presets select,.matrix-presets input{min-width:0;max-width:100%}
+#caps-preset-result:empty{display:none}
 
 .word-audit-frame{margin-top:1rem;padding:.85rem;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text)}
 .word-audit-frame h4{margin:0 0 .7rem;color:var(--text-bright)}

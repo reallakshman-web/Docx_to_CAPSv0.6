@@ -53,6 +53,7 @@ const CapsTypedExport = (() => {
         }
         const uses=preview.assemblyUses??[];
         return {schema:'caps-export-evidence/v1',wordSha:preview.wordSha,htmlSha:preview.htmlSha,db:preview.db,classProfile:preview.classProfile??null,
+            ...(preview.presetEvidence?{presetEvidence:preview.presetEvidence}:{}),
             policy:{name:spec.name,authority:spec.authority,version:spec.version,digest:await XYInventory.hash(raw),fields:spec.fields},
             columns:preview.columns,accepted,rejected,assemblyUses:uses,issues:preview.issues,explicitExclusions:preview.exclusions,
             unclassifiedTables:preview.unclassifiedTables,

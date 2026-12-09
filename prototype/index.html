@@ -202,12 +202,32 @@
   <label>Matching audit JSON <input type="file" id="caps-map-audit" accept=".json"></label>
   <button type="button" id="caps-map-load">Load matching files</button>
   <form id="caps-map-form">
+    <fieldset><legend>Piping class profile (optional)</legend>
+      <label><input type="checkbox" id="caps-class-enabled"> Apply explicit class values</label>
+      <label>Load saved class profile <input type="file" id="caps-class-import" accept=".json"></label>
+      <fieldset id="caps-class-fields" disabled hidden><legend>Class inputs</legend>
+        <label>Class <input name="classId"></label>
+        <label>Revision <input name="classRevision"></label>
+        <label>Authority <input name="classAuthority"></label>
+        <label>Profile version <input name="classVersion"></label>
+        <label>Corrosion allowance (mm) <input name="classCa" inputmode="decimal" size="8"></label>
+        <label>Rating <input name="ratingValue" size="12"></label>
+        <details id="caps-class-format"><summary>CAPS-30 inch output formatting</summary>
+          <label>Converted Ca (in) decimal places (half-up) <input name="classCaPlaces" type="number" min="0" max="6" step="1" style="width:5em"></label>
+          <small>Leave blank for exact conversions only. No rounding is assumed.</small>
+        </details>
+        <button type="button" id="caps-class-download">Download class profile</button>
+      </fieldset>
+    </fieldset>
     <fieldset><legend>Matrix rule</legend>
       <div class="matrix-presets" role="group" aria-labelledby="matrix-presets-heading">
         <h4 id="matrix-presets-heading">Recommended presets</h4>
-        <p>Choose the shape of your source table. Presets show the required inputs; they do not guess rows, dimensions, or catalog values.</p>
+        <p>Choose a preset to fill this section from the source headings or from a saved mapping for this exact Word file. Review the filled fields before converting.</p>
         <div id="caps-matrix-presets" class="matrix-preset-grid"></div>
         <p id="caps-matrix-preset-help" role="status"></p>
+        <label>Load saved preset mappings (optional) <input type="file" id="caps-preset-file" accept=".json"></label>
+        <label id="caps-preset-section-label" hidden>Matching section <select id="caps-preset-section"></select></label>
+        <p id="caps-preset-result" role="status"></p>
       </div>
       <label>CAPS layout <select required name="profile" id="caps-map-profile"><option value="">Choose layout</option><option value="caps-30">30 columns</option><option value="caps-28">28 columns (no Ca in or Rating)</option></select></label>
       <label>Source layout <select name="sourceMode"><option value="matrix">Single-DN suffix matrix</option><option value="pair">Run and branch DN</option><option value="range">Branch and run range</option><option value="bolt">Bolt set</option><option value="thermowell">Thermowell lengths</option><option value="assembly">Assembly uses</option></select></label>
@@ -242,28 +262,11 @@
       <label data-mode="thermowell" hidden>Length/MESC header row <input name="stemHeaderRow" type="number" min="1" step="1" required disabled style="width:5em"></label>
       <label data-mode="thermowell" hidden>Stem length (mm) column <input name="stemLengthColumn" type="number" min="1" step="1" required disabled style="width:5em"></label>
       <label data-mode="assembly" hidden>Use quantity column <input name="useQuantityColumn" type="number" min="1" step="1" required disabled style="width:5em"></label>
-      <label>Exact not-applicable marker <input name="marker" type="text" required size="5"></label>
-    </fieldset>
-    <fieldset><legend>Piping class profile (optional)</legend>
-      <label><input type="checkbox" id="caps-class-enabled"> Apply explicit class values</label>
-      <label>Load saved class profile <input type="file" id="caps-class-import" accept=".json"></label>
-      <fieldset id="caps-class-fields" disabled hidden><legend>Class inputs</legend>
-        <label>Class <input name="classId"></label>
-        <label>Revision <input name="classRevision"></label>
-        <label>Authority <input name="classAuthority"></label>
-        <label>Profile version <input name="classVersion"></label>
-        <label>Corrosion allowance (mm) <input name="classCa" inputmode="decimal" size="8"></label>
-        <label>Rating <input name="ratingValue" size="12"></label>
-        <details id="caps-class-format"><summary>CAPS-30 inch output formatting</summary>
-          <label>Converted Ca (in) decimal places (half-up) <input name="classCaPlaces" type="number" min="0" max="6" step="1" style="width:5em"></label>
-          <small>Leave blank for exact conversions only. No rounding is assumed.</small>
-        </details>
-        <button type="button" id="caps-class-download">Download class profile</button>
-      </fieldset>
+      <label>Exact not-applicable marker (leave blank if none) <input name="marker" type="text" size="5"></label>
     </fieldset>
     <p><label>Versioned DB snapshot (optional) <input type="file" id="caps-map-db" accept=".json"></label></p>
     <div id="caps-map-bindings"></div>
-    <button type="submit">Preview explicit mapping</button>
+    <button type="submit">Convert this section to CAPS</button>
   </form>
   <p role="status" id="caps-map-status">Load a structured Word run to begin.</p>
   <button type="button" id="caps-map-evidence" disabled>Download mapping evidence JSON</button>
@@ -278,6 +281,7 @@
 </template>
 <script src="js/caps_class_profile.js"></script>
 <script src="js/caps_explicit.js"></script>
+<script src="js/caps_section_presets.js"></script>
 <script src="js/caps_explicit_ui.js"></script>
 <template id="caps-typed-export-template">
   <details>

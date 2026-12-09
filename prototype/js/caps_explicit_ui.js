@@ -8,14 +8,21 @@ const CapsMappingUI = (() => {
     document.addEventListener('doc2table-view',e=>{panel.hidden=!['caps','docx-caps'].includes(e.detail);});
     const form=$('caps-map-form'), message=$('caps-map-status'), preview=$('caps-map-preview');
     const table=$('caps-map-table'), bindingArea=$('caps-map-bindings');
-    let source=null, database=null, result=null, sourceVersion=0, dbVersion=0, liveRun=null;
+    let source=null, database=null, result=null, sourceVersion=0, dbVersion=0, liveRun=null, sourcePreset=null;
     const saved=[];
+    let recipes=[], presetChoices=[], userTable='', activePreset=null, recipeAttempt=0, suggestedFields=new Set();
+    const presetFile=$('caps-preset-file'), sectionChoice=$('caps-preset-section'), sectionLabel=$('caps-preset-section-label'),
+        presetResult=$('caps-preset-result');
     const option=(list,label,value)=>list.append(new Option(label,value));
     const fail=e=>{message.textContent=e.message;};
     function clearResult(){result=null;$('caps-map-evidence').disabled=true;preview.replaceChildren();document.dispatchEvent(new Event('caps-mapping-invalidated'));}
-    const changed=()=>{clearResult();if(source)message.textContent='Ready to preview the current settings.';};
+    const changed=()=>{sourcePreset=null;clearResult();if(source)message.textContent='Ready to preview the current settings.';};
     function sourceControls(s) {
         saved.length=0;showSaved();source=s;
+        recipes=[];++recipeAttempt;presetChoices=[];userTable='';sectionLabel.hidden=true;
+        presetFile.value='';
+        clearSuggested();
+        presetResult.textContent='';
         for(const select of [table,form.elements.contextTableId,form.elements.stemHeaderTableId]){
             select.replaceChildren();option(select,'Select a preserved table','');
             if(s)for(const t of s.tables)option(select,t.number+' / '+t.part+' / '+(t.title||'(untitled)'),t.id);
@@ -40,7 +47,8 @@ const CapsMappingUI = (() => {
             const candidate=await CapsExplicit.readSource(html,ledger);
             if(token!==sourceVersion||(current && WordPreservationUI.get()!==current))return;
             liveRun=current;sourceControls(candidate);
-            message.textContent=candidate.tables.length+' source tables loaded. Select the physical CAPS matrix.';
+            message.textContent=candidate.tables.length+' source tables loaded. Choose a preset or set the mapping manually.';
+            if(activePreset)suggest(...activePreset);
         } catch(e){if(token===sourceVersion)fail(e);}
     }
     function refreshBindings() {
@@ -78,6 +86,7 @@ const CapsMappingUI = (() => {
         } catch(error){if(token===dbVersion)fail(error);}
     };
     form.addEventListener('input',e=>{
+        if(e.target.name)suggestedFields.delete(e.target.name);
         if(e.target.closest('#caps-class-fields')||e.target.id==='caps-class-enabled'){
             ++profileLoad;saved.length=0;showSaved();
         }
@@ -130,7 +139,7 @@ const CapsMappingUI = (() => {
                 if(variant)named('variantSource').value=variant;
                 updateLayout();changed();
             }
-            refreshPresets();
+            refreshPresets();activePreset=[mode,variant];suggest(mode,variant);
         };
         presetHost.append(b);return b;
     });
@@ -142,6 +151,84 @@ const CapsMappingUI = (() => {
             if(active)presetHelp.textContent=help;
         }
     }
+    function clearSuggested(){
+        for(const name of suggestedFields)named(name).value='';
+        suggestedFields.clear();
+    }
+    function applySection(candidate){
+        const {rule,evidence}=candidate;
+        const picker=value('profile');
+        if(rule.profile&&$('caps-class-enabled').checked&&picker&&picker!==rule.profile){
+            presetResult.textContent='This saved rule uses a different CAPS layout from the active class profile. Choose a matching profile or map manually.';
+            return;
+        }
+        clearSuggested();
+        named('profile').value=rule.profile||picker||'caps-30';
+        if(!rule.profile&&!picker)suggestedFields.add('profile');
+        named('sourceMode').value=rule.mode;
+        if(rule.mode==='bolt')named('variantSource').value=rule.variantSource||'column';
+        table.value=rule.tableId;
+        for(const name of [...CapsSectionPresets.numeric,'family','marker','contextTableId','stemHeaderTableId','runSizes']){
+            const v=rule[name];
+            named(name).value=Array.isArray(v)?v.join(', '):v??'';
+            suggestedFields.add(name);
+        }
+        updateLayout();refreshPresets();refreshBindings();changed();
+        sourcePreset={evidence,tableId:rule.tableId,revision:source.revision};
+        const missing=rule.mode==='range'&&!rule.runSizes?' Enter the run DN series before converting.':' Review the fields and click Convert this section to CAPS.';
+        const t=source.tables.find(x=>x.id===rule.tableId);
+        presetResult.textContent=evidence+': Table '+t.number+', rows '+rule.firstRow+' to '+rule.lastRow+'.'+missing;
+    }
+    function choiceName(candidate){
+        const {rule}=candidate,t=source.tables.find(x=>x.id===rule.tableId);
+        return 'Table '+t.number+' · rows '+rule.firstRow+'–'+rule.lastRow+
+            (rule.mescColumn?' · MESC column '+rule.mescColumn:' · DN columns '+rule.firstSizeColumn+'–'+rule.lastSizeColumn)+
+            (rule.family?' · '+rule.family:'')+(t.title?' · '+t.title.trim().slice(0,65):'');
+    }
+    function suggest(mode,variant,within=userTable){
+        sectionLabel.hidden=true;presetChoices=[];
+        if(!source){presetResult.textContent='Load a Word conversion before filling preset values.';return;}
+        const applicable=recipes.filter(({rule})=>rule.mode===mode&&(mode!=='bolt'||(rule.variantSource||'column')===variant));
+        let available=applicable.length?applicable:CapsSectionPresets.detect(source,mode,variant);
+        if(within){
+            const onTable=available.filter(({rule})=>rule.tableId===within);
+            if(onTable.length)available=onTable;
+            else {
+                const detected=applicable.length?CapsSectionPresets.detect(source,mode,variant).filter(({rule})=>rule.tableId===within):[];
+                available=detected;
+            }
+        }
+        const previousLayout=value('profile');
+        clearSuggested();
+        if(!value('profile')&&previousLayout)named('profile').value=previousLayout;
+        changed();
+        if(!available.length){
+            presetResult.textContent='No unambiguous section matched'+(within?' in the selected table':' in this source')+'. Choose another table, load exact-source preset mappings, or map manually.';
+            return;
+        }
+        if(available.length===1){applySection(available[0]);return;}
+        presetChoices=available;
+        sectionChoice.replaceChildren();option(sectionChoice,'Choose a section','');
+        available.forEach((candidate,i)=>option(sectionChoice,choiceName(candidate),String(i+1)));
+        sectionLabel.hidden=false;presetResult.textContent=available.length+' matching sections. Choose one to fill its fields.';
+    }
+    sectionChoice.onchange=()=>{
+        const v=presetChoices[Number(sectionChoice.value)-1];
+        if(v&&source)applySection(v);
+    };
+    table.addEventListener('change',()=>{userTable=table.value;if(activePreset)suggest(...activePreset,userTable);});
+    presetFile.onchange=async()=>{
+        const file=presetFile.files[0], current=source, attempt=++recipeAttempt;
+        recipes=[];sectionLabel.hidden=true;presetChoices=[];
+        if(!file||!current){presetResult.textContent='Load the matching Word conversion before importing preset mappings.';return;}
+        try{
+            if(file.size>1048576)throw Error('Saved preset file exceeds 1 MiB.');
+            const parsed=JSON.parse(await file.text());
+            if(attempt!==recipeAttempt||current!==source)return;
+            recipes=CapsSectionPresets.given(current,parsed);
+            presetResult.textContent=recipes.length+' exact-source presets loaded. Choose a preset icon.';
+        }catch(e){if(attempt===recipeAttempt)presetResult.textContent=e.message;}
+    };
     function activeProfile(){
         if(!$('caps-class-enabled').checked)return null;
         const places=value('classCaPlaces');
@@ -149,7 +236,7 @@ const CapsMappingUI = (() => {
             revision:value('classRevision'),authority:value('classAuthority'),version:value('classVersion'),
             caMm:value('classCa')||null,rating:value('ratingValue')||null,caInPlaces:places===''?null:Number(places)});
     }
-    for(const n of ['sourceMode','variantSource'])named(n).onchange=()=>{updateLayout();refreshPresets();};
+    for(const n of ['sourceMode','variantSource'])named(n).onchange=()=>{activePreset=null;sectionLabel.hidden=true;presetChoices=[];presetResult.textContent='';updateLayout();refreshPresets();};
     $('caps-class-enabled').onchange=()=>{updateLayout();refreshBindings();};
     $('caps-class-download').onclick=()=>{
         try{
@@ -186,7 +273,7 @@ const CapsMappingUI = (() => {
                 throw Error('Load or refresh the structured source.');
             const inputs=new FormData(form);
             const numeric=['headerRow','firstRow','lastRow','prefixColumn','firstSizeColumn','lastSizeColumn','suffixWidth','familyColumn','componentColumn','componentHeaderRow','boltCountColumn','boltLengthColumn','boltDiameterColumn','contextRow','contextColumn','stemHeaderRow','stemLengthColumn','useQuantityColumn','mescColumn','runColumn','branchColumn','minColumn','maxColumn','pipeColumn','variantColumn'];
-            const plan={profile:inputs.get('profile'),tableId:table.value,marker:inputs.get('marker'),mode:inputs.get('sourceMode'),
+            const plan={profile:inputs.get('profile'),tableId:table.value,marker:inputs.get('marker')||null,mode:inputs.get('sourceMode'),
                 family:inputs.get('family')||null,classProfile:activeProfile(),dbBindings:{}};
             for(const k of numeric)if(inputs.get(k))plan[k]=Number(inputs.get(k));
             for(const k of ['contextTableId','stemHeaderTableId','variantSource'])if(inputs.get(k))plan[k]=inputs.get(k);
@@ -199,8 +286,9 @@ const CapsMappingUI = (() => {
                 if(node.value)plan.dbBindings[node.dataset.capsColumn]=node.value;
             }
             result=CapsExplicit.map(source,plan,database);
+            if(sourcePreset&&sourcePreset.tableId===plan.tableId)result.presetEvidence=sourcePreset;
             const incomplete=result.records.filter(r=>r.disposition!=='mapped-preview').length;
-            message.textContent=result.records.length+' candidates · '+incomplete+' incomplete or conflicting · '+result.issues.length+
+            message.textContent=result.records.length+' mapped candidates · '+incomplete+' incomplete or conflicting · '+result.issues.length+
                 ' input issues · '+result.exclusions.length+' explicit exclusions · '+result.unclassifiedTables.length+' tables not mapped.'+(result.warnings?.length?' '+result.warnings.join(' '):'');
             const list=document.createElement('ol');
             for(const x of result.records.slice(0,40)) {

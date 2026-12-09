@@ -69,7 +69,7 @@ const check=(label,pass)=>{assert.ok(pass,label);checks.push(label);};
    for(const [k,v] of Object.entries(plan))await p.locator('#caps-map-form [name="'+k+'"]').fill(String(v));
   }
   async function preview(){
-   await p.getByRole('button',{name:'Preview explicit mapping'}).click();
+   await p.getByRole('button',{name:'Convert this section to CAPS'}).click();
    await p.waitForFunction(()=>!document.getElementById('caps-map-evidence').disabled);
    const request=p.waitForEvent('download');await p.locator('#caps-map-evidence').click();
    return JSON.parse(fs.readFileSync(await(await request).path(),'utf8'));
@@ -279,7 +279,7 @@ const check=(label,pass)=>{assert.ok(pass,label);checks.push(label);};
    for(const [n,last,width] of [[33,8,3],[35,11,4],[37,10,4],[39,18,4],[41,8,4]]){
     await configure(n,last,22);
     await p.locator('#caps-map-form [name="suffixWidth"]').fill(String(width));
-    await p.getByRole('button',{name:'Preview explicit mapping'}).click();
+    await p.getByRole('button',{name:'Convert this section to CAPS'}).click();
     await p.locator('#caps-map-add').click();
    }
    await p.locator('#caps-map-combine').click();
@@ -411,7 +411,7 @@ const check=(label,pass)=>{assert.ok(pass,label);checks.push(label);};
     v.records[0].source.some(x=>x.raw==='Separate bolt variant'&&x.part==='word/document.xml')&&
     field(v.records[0],'Number of bolts').value===8&&field(v.records[0],'Bolt length (mm)').value===75);
   await p.locator('[name=contextTableId]').selectOption({index:6});
-  await p.getByRole('button',{name:'Preview explicit mapping'}).click();
+  await p.getByRole('button',{name:'Convert this section to CAPS'}).click();
   check('a heading after the data is refused',/earlier title/.test(await p.locator('#caps-map-status').textContent())&&
     await p.locator('#caps-map-evidence').isDisabled());
   await p.locator('[name=variantSource]').selectOption('column');
